@@ -375,6 +375,21 @@ describe("page editor route", () => {
       ),
     );
 
+    dispatchWebsitePreviewMessage(preview, identity, { type: "shortcut", action: "undo" });
+    await waitFor(() =>
+      expect((screen.getByPlaceholderText("/help/getting-started") as HTMLInputElement).value).toBe(
+        "",
+      ),
+    );
+    dispatchWebsitePreviewMessage(preview, identity, { type: "shortcut", action: "redo" });
+    await waitFor(() =>
+      expect((screen.getByPlaceholderText("/help/getting-started") as HTMLInputElement).value).toBe(
+        "#features",
+      ),
+    );
+    dispatchWebsitePreviewMessage(preview, identity, { type: "shortcut", action: "save" });
+    await waitFor(() => expect(saveEditablePage).toHaveBeenCalledOnce());
+
     const open = vi.spyOn(window, "open").mockReturnValue(null);
     dispatchWebsitePreviewMessage(preview, identity, { type: "open-link", href: "#features" });
     dispatchWebsitePreviewMessage(preview, identity, {

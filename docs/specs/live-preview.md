@@ -99,6 +99,15 @@ REST, GraphQL, Supabase, or administration capability to the consuming website.
 - **REQ-018:** While an item of a list field is being edited, the page must offer move up, move
   down, add below, and remove, by toolbar and by keyboard (Alt+Up, Alt+Down, Enter in one-column
   lists). The caret follows a moved item and lands in a new one.
+- **REQ-019:** Save (Cmd/Ctrl+S), undo, and redo must work whether keyboard focus is in the editor
+  or on the page. Undo and redo cover every content change, including images and list structure,
+  and end an edit in progress on the page without applying it. Typing in a field keeps the
+  browser's own text undo until that field is left.
+- **REQ-020:** Dropping an image file on an image on the page uploads it and replaces the image,
+  with the same validation and messages as the asset picker. A file dropped elsewhere does nothing.
+- **REQ-021:** The editor can highlight on the page every field that differs from the published
+  version.
+- **REQ-022:** The link destination field suggests anchors and internal paths found on the page.
 - **REQ-017:** Emptying a list item and leaving it removes the item. Quick edits to neighbouring
   items of one field must not overwrite each other.
 
@@ -131,8 +140,9 @@ remain published-only. A future confidential preview API must use a separate cre
 not weaken publishable-token behavior.
 
 The package protocol is JSON-serializable and framework-neutral. Version 2 supports ready, snapshot,
-selection with a field kind, inline-edit lifecycle, image requests, opening a link destination, scroll,
-and scroll-restoration messages. Both sides ignore messages from another version.
+selection with a field kind, inline-edit lifecycle, image requests and dropped image files, opening
+a link destination, editor shortcuts, releasing an edit, changed-field marks, scroll, and
+scroll-restoration messages. Both sides ignore messages from another version.
 
 Uploads go from the authenticated editor to a public Supabase Storage bucket under the bucket's own
 policies. The concept stores the public object URL.

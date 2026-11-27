@@ -415,3 +415,15 @@ export function websitePreviewLabel(page: EditablePage | null, path: string) {
     return page.previewUrl;
   }
 }
+
+/** Problems an editor should fix before publishing. */
+export function pageProblems(page: EditablePage | null) {
+  if (!page) return [];
+
+  return [
+    ...(!page.seoDescription.trim() ? ["Meta description is empty."] : []),
+    ...page.blocks
+      .filter((block) => block.type === "image" && !block.data.alt?.trim())
+      .map(() => "An image block is missing alt text."),
+  ];
+}

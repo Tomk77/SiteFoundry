@@ -34,6 +34,10 @@ or added and reordered blocks, and it gave editors no way to change images or li
 - Images stay URL strings in the existing image fields. The CMS asset picker lists and uploads to a
   public Supabase Storage bucket with the editor's own session and stores the public object URL.
   The iframe never receives storage or session credentials.
+- Undo and redo live in the editor as a history of the content blocks. Shortcuts pressed on the page
+  are forwarded to it, and the editor tells the page to drop an edit in progress before it applies
+  a history step. Dropped image files cross the bridge as `File` objects and are validated and
+  uploaded by the editor, never by the website.
 - The protocol version is 2. It adds field kinds, `request-image`, and `open-link`.
 
 ## Consequences

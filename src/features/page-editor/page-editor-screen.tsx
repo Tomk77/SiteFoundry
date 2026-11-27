@@ -1,5 +1,4 @@
 import { LoadingSplash, RouteLoading } from "@/components/loading";
-import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
 import {
   deleteEditablePage,
@@ -12,6 +11,7 @@ import type { PageTemplateDefinition } from "@/lib/page-templates";
 import { loadPageTemplates } from "@/lib/page-templates-data";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { EditorLoadError } from "./components/editor-load-error";
 import { EditorPanel } from "./components/editor-panel";
 import { EditorOverlays } from "./components/editor-overlays";
 import { EditorToolbar } from "./components/editor-toolbar";
@@ -22,11 +22,17 @@ import {
   blockDefinitions,
   defaults,
   nextBlockId,
+  pageProblems,
   websitePreviewLabel,
   withBlockField,
   type Device,
   type Tab,
 } from "./editor-model";
+import {
+  useChangeHighlight,
+  useEditorCommands,
+  type EditorCommandHandlers,
+} from "./use-editor-commands";
 import { useImagePicker } from "./use-image-picker";
 import { usePageVersions } from "./use-page-versions";
 import { usePreviewBridge } from "./use-preview-bridge";
@@ -96,6 +102,8 @@ export function PageEditorScreen({ pageId }: PageEditorScreenProps) {
     setTab("content");
   };
 
+  const commandRef = useRef<EditorCommandHandlers | null>(null);
+  const changes = useChangeHighlight(page, !viewingPublished);
   const imagePicker = useImagePicker({
     blocks: page?.blocks ?? [],
     editable: !viewingPublished,
@@ -109,6 +117,7 @@ export function PageEditorScreen({ pageId }: PageEditorScreenProps) {
     previewRef,
     previewStatus,
     previewUrl,
+    releaseEdit,
     rememberPreviewScroll,
     selectBlock,
     selectField,
@@ -116,6 +125,9 @@ export function PageEditorScreen({ pageId }: PageEditorScreenProps) {
     srcDoc,
   } = usePreviewBridge({
     blocks: previewBlocks,
+    changed: changes.changed,
+    onImageDropped: (id, key, file) => commandRef.current?.dropImage(id, key, file),
+    onShortcut: (action) => commandRef.current?.run(action),
     editable: !viewingPublished,
     path,
     previewBaseUrl: page?.previewUrl ?? "",
@@ -126,6 +138,17 @@ export function PageEditorScreen({ pageId }: PageEditorScreenProps) {
     onFieldCancel: cancelBlockEdit,
     onFieldEdit: applyBlockEdit,
     onImageRequested: imagePicker.open,
+  });
+  const commands = useEditorCommands({
+    commandRef,
+    editable: !viewingPublished,
+    page,
+    setPage,
+    setSavedLabel,
+    onApply: applyBlockEdit,
+    onReleasePreviewEdit: releaseEdit,
+    onSave: () => void save(false),
+    showToast,
   });
 
   useEffect(() => {
@@ -172,18 +195,7 @@ export function PageEditorScreen({ pageId }: PageEditorScreenProps) {
     toastTimer.current = window.setTimeout(() => setToast(""), 2800);
   }
 
-  const problems = useMemo(
-    () =>
-      displayedPage
-        ? [
-            ...(!displayedPage.seoDescription.trim() ? ["Meta description is empty."] : []),
-            ...displayedPage.blocks
-              .filter((block) => block.type === "image" && !block.data.alt?.trim())
-              .map(() => "An image block is missing alt text."),
-          ]
-        : [],
-    [displayedPage],
-  );
+  const problems = useMemo(() => pageProblems(displayedPage), [displayedPage]);
 
   const previewLabel = websitePreviewLabel(page, path);
 
@@ -259,20 +271,10 @@ export function PageEditorScreen({ pageId }: PageEditorScreenProps) {
 
   if (loadError || !page)
     return (
-      <div className="sc-loading [display:grid] [height:100vh] [width:100vw] [place-items:center] bg-canvas [font-size:13px] text-ink-muted [transition:background-color_140ms_ease,_color_140ms_ease,_border-color_140ms_ease] motion-reduce:[transition:none] dark:[color:#a7aeb8] dark:[background:#15181c]">
-        <div className="sc-editor-load-error [display:flex] [flex-direction:column] [align-items:center] [gap:8px] [&>i]:[font-size:28px] [&>span]:[margin-bottom:8px]">
-          <i className="ph ph-warning-circle" />
-          <strong>Couldn’t open this page</strong>
-          <span>{loadError || "The page was not found."}</span>
-          <Button
-            unstyled
-            className="sc-action [display:inline-flex] [height:36px] [cursor:pointer] [align-items:center] [gap:7px] [border-radius:8px] bg-surface [padding:0_12px] [font-size:13px] [font-weight:600] [white-space:nowrap] [border:1px_solid_#cfd6d0] [&.danger]:border-danger [&.danger]:[color:#fff] [&.danger]:[background:var(--sc-danger)] [&.danger:hover:not(:disabled)]:bg-danger-soft [&.primary]:border-action [&.primary]:bg-action [&.primary]:[padding:0_14px] [&.primary]:[color:#fff] [&.primary]:[box-shadow:0_1px_2px_rgba(23,_35,_38,_0.1)] [&:disabled]:[cursor:not-allowed] [&:disabled]:[opacity:0.48] dark:[&:not(.primary)]:[border-color:#3d444e] dark:[&:not(.primary)]:[color:#e9ecf1] dark:[&:not(.primary)]:[background:#1d2126]"
-            onClick={() => void navigate({ to: "/" })}
-          >
-            Back to pages
-          </Button>
-        </div>
-      </div>
+      <EditorLoadError
+        message={loadError || "The page was not found."}
+        onBack={() => void navigate({ to: "/" })}
+      />
     );
 
   const activePage = displayedPage ?? page;
@@ -303,6 +305,8 @@ export function PageEditorScreen({ pageId }: PageEditorScreenProps) {
       />
       <div className="sc-editor-workspace [display:flex] [min-height:0] [flex:1] max-[760px]:[position:relative]">
         <PreviewPane
+          changes={changes}
+          commands={commands}
           device={device}
           deviceWidth={deviceWidth}
           path={path}

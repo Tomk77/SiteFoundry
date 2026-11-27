@@ -2,7 +2,9 @@ import {
   PREVIEW_PROTOCOL_VERSION,
   buildScaffoldPreviewUrl,
   isPreviewClientMessage,
+  type PreviewChangedField,
   type PreviewHostMessage,
+  type PreviewShortcut,
 } from "@scaffold-cms/preview";
 import type { ContentBlock } from "@/lib/page-editor";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -22,6 +24,8 @@ interface ActiveInlineEdit extends InlineEditingField {
 
 interface UsePreviewBridgeOptions {
   blocks: ContentBlock[];
+  /** Fields to mark on the page as different from the published version. */
+  changed: PreviewChangedField[];
   editable: boolean;
   path: string;
   previewBaseUrl: string;
@@ -31,7 +35,9 @@ interface UsePreviewBridgeOptions {
   onBlockSelected: (id: string) => void;
   onFieldCancel: (id: string, fieldKey: string, value: string, statusLabel: string) => void;
   onFieldEdit: (id: string, fieldKey: string, value: string) => void;
+  onImageDropped: (id: string, fieldKey: string, file: File) => void;
   onImageRequested: (id: string, fieldKey: string, altKey: string) => void;
+  onShortcut: (action: PreviewShortcut) => void;
 }
 
 function hasField(block: ContentBlock, fieldKey: string) {
@@ -88,7 +94,10 @@ export function usePreviewBridge({
   onBlockSelected,
   onFieldCancel,
   onFieldEdit,
+  onImageDropped,
   onImageRequested,
+  onShortcut,
+  changed,
 }: UsePreviewBridgeOptions) {
   const previewRef = useRef<HTMLIFrameElement | null>(null);
   const pendingPreviewScroll = useRef<number | null>(null);
@@ -102,6 +111,9 @@ export function usePreviewBridge({
   const onFieldCancelRef = useRef(onFieldCancel);
   const onFieldEditRef = useRef(onFieldEdit);
   const onImageRequestedRef = useRef(onImageRequested);
+  const onImageDroppedRef = useRef(onImageDropped);
+  const onShortcutRef = useRef(onShortcut);
+  const changedRef = useRef(changed);
   const [selectedField, setSelectedField] = useState<InlineEditingField | null>(null);
   const [channel, setChannel] = useState("");
   const [inlineEditing, setInlineEditing] = useState<InlineEditingField | null>(null);
@@ -131,13 +143,17 @@ export function usePreviewBridge({
     onFieldCancelRef.current = onFieldCancel;
     onFieldEditRef.current = onFieldEdit;
     onImageRequestedRef.current = onImageRequested;
+    onImageDroppedRef.current = onImageDropped;
+    onShortcutRef.current = onShortcut;
   }, [
     blocks,
     editable,
     onBlockSelected,
     onFieldCancel,
     onFieldEdit,
+    onImageDropped,
     onImageRequested,
+    onShortcut,
     selected,
     statusLabel,
   ]);
@@ -196,6 +212,7 @@ export function usePreviewBridge({
       type: "snapshot",
       blocks: blocksRef.current,
       editable: editableRef.current,
+      changed: changedRef.current,
     });
   }, [postWebsite, websiteIdentity, websitePreviewUrl]);
 
@@ -276,6 +293,12 @@ export function usePreviewBridge({
           return;
         }
 
+        if (message.type === "shortcut") {
+          onShortcutRef.current(message.action);
+
+          return;
+        }
+
         if (message.type === "open-link") {
           if (websitePreviewUrl) openDestination(message.href, websitePreviewUrl);
 
@@ -302,6 +325,14 @@ export function usePreviewBridge({
         }
 
         if (!editableRef.current) return;
+        if (message.type === "drop-image") {
+          if (hasField(block, message.altKey) && message.file instanceof File) {
+            onImageDroppedRef.current(id, fieldKey, message.file);
+          }
+
+          return;
+        }
+
         if (message.type === "request-image") {
           if (hasField(block, message.altKey)) {
             onImageRequestedRef.current(id, fieldKey, message.altKey);
@@ -394,8 +425,14 @@ export function usePreviewBridge({
   ]);
 
   useEffect(() => {
+    changedRef.current = changed;
     sendWebsiteSnapshot();
-  }, [blocks, editable, sendWebsiteSnapshot]);
+  }, [blocks, changed, editable, sendWebsiteSnapshot]);
+
+  /** Ends an edit in progress on the page without applying it, before undo or redo. */
+  function releaseEdit() {
+    if (websitePreviewUrl) postWebsite({ ...websiteIdentity(), type: "release-edit" });
+  }
 
   function selectBlock(id: string, scroll = true) {
     setSelectedField(null);
@@ -442,6 +479,7 @@ export function usePreviewBridge({
     previewRef,
     previewStatus,
     previewUrl: websitePreviewUrl,
+    releaseEdit,
     rememberPreviewScroll,
     selectBlock,
     selectField,

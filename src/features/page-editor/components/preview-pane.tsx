@@ -4,6 +4,8 @@ import type { RefObject } from "react";
 import type { Device } from "../editor-model";
 
 interface PreviewPaneProps {
+  changes: { active: boolean; count: number; toggle: () => void };
+  commands: { canRedo: boolean; canUndo: boolean; redo: () => void; undo: () => void };
   device: Device;
   deviceWidth: string;
   path: string;
@@ -20,6 +22,8 @@ interface PreviewPaneProps {
 }
 
 export function PreviewPane({
+  changes,
+  commands,
   device,
   deviceWidth,
   path,
@@ -36,7 +40,7 @@ export function PreviewPane({
 }: PreviewPaneProps) {
   return (
     <section className="sc-preview-pane [display:flex] [min-width:0] [flex:1] [flex-direction:column] bg-sunken dark:[background:#15181c]">
-      <div className="sc-preview-tools [display:flex] [height:48px] [flex:none] [align-items:center] [gap:12px] [padding:0_16px] [background:#fafcfa] [border-bottom:1px_solid_var(--sc-border)] dark:[border-color:#323841] dark:[background:#1d2126] [&>button]:[display:grid] [&>button]:[height:32px] [&>button]:[width:32px] [&>button]:[cursor:pointer] [&>button]:[place-items:center] [&>button]:[border-radius:6px] [&>button]:[font-size:16px] [&>button]:text-ink-muted [&>button]:[background:transparent] [&>button]:[border:0] [&>button.spin_i]:[animation:sc-editor-spin_0.55s_linear_infinite] [&>button:hover]:bg-sunken [&>button:hover]:text-ink dark:[&>button:hover]:[color:#e9ecf1] dark:[&>button:hover]:[background:#242930]">
+      <div className="sc-preview-tools [display:flex] [height:48px] [flex:none] [align-items:center] [gap:12px] [padding:0_16px] [background:#fafcfa] [border-bottom:1px_solid_var(--sc-border)] dark:[border-color:#323841] dark:[background:#1d2126] [&>button]:[display:grid] [&>button]:[height:32px] [&>button]:[width:32px] [&>button]:[cursor:pointer] [&>button]:[place-items:center] [&>button]:[border-radius:6px] [&>button]:[font-size:16px] [&>button]:text-ink-muted [&>button]:[background:transparent] [&>button]:[border:0] [&>button.on]:[color:#b45f38] [&>button.on]:[background:#fbebe1] [&>button.spin_i]:[animation:sc-editor-spin_0.55s_linear_infinite] [&>button:disabled]:[cursor:default] [&>button:disabled]:[opacity:0.35] dark:[&>button:hover]:[color:#e9ecf1] dark:[&>button:hover]:[background:#242930] [&>button:hover:not(:disabled)]:bg-sunken [&>button:hover:not(:disabled)]:text-ink">
         <div className="sc-device-toggle [display:flex] [gap:2px] [border-radius:8px] [padding:2px] [background:#eaeeea] dark:[background:#15181c] [&_button]:[display:grid] [&_button]:[height:28px] [&_button]:[width:30px] [&_button]:[cursor:pointer] [&_button]:[place-items:center] [&_button]:[border-radius:6px] [&_button]:[font-size:16px] [&_button]:text-ink-subtle [&_button]:[background:transparent] [&_button]:[border:0] [&_button.active]:bg-surface [&_button.active]:text-action [&_button.active]:[box-shadow:0_1px_2px_rgba(23,_35,_38,_0.14)] dark:[&_button.active]:[color:#b994f8] dark:[&_button.active]:[box-shadow:none] dark:[&_button.active]:[background:#2c333b]">
           {(
             [
@@ -61,13 +65,38 @@ export function PreviewPane({
           <span>{previewLabel || path}</span>
           <b>{previewStatus === "generated" ? "Generated" : previewStatus}</b>
         </div>
+        <Button unstyled disabled={!commands.canUndo} title="Undo (Cmd+Z)" onClick={commands.undo}>
+          <i className="ph ph-arrow-counter-clockwise" />
+        </Button>
+        <Button
+          unstyled
+          disabled={!commands.canRedo}
+          title="Redo (Shift+Cmd+Z)"
+          onClick={commands.redo}
+        >
+          <i className="ph ph-arrow-clockwise" />
+        </Button>
+        <Button
+          unstyled
+          aria-pressed={changes.active}
+          className={changes.active ? "on" : ""}
+          disabled={changes.count === 0}
+          title={
+            changes.count
+              ? `Highlight ${changes.count} unpublished change${changes.count === 1 ? "" : "s"} on the page`
+              : "No unpublished content changes"
+          }
+          onClick={changes.toggle}
+        >
+          <i className="ph ph-git-diff" />
+        </Button>
         <Button
           unstyled
           className={refreshing ? "spin" : ""}
           title="Refresh preview"
           onClick={onRefresh}
         >
-          <i className="ph ph-arrow-clockwise" />
+          <i className="ph ph-arrows-clockwise" />
         </Button>
         <Button unstyled title="Open preview" onClick={onOpenPreview}>
           <i className="ph ph-arrow-square-out" />

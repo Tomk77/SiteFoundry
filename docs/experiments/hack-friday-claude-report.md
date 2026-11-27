@@ -55,6 +55,16 @@ All work is on the local branch `codex/hack-friday-claude` in each project. Noth
 - **Draft and publish.** Unchanged semantics. Published view is read-only on the page and in the
   inspector.
 
+Extras added for the competition:
+
+- **Undo and redo** for every content change, with toolbar buttons and Cmd+Z / Shift+Cmd+Z. They
+  work while the page has keyboard focus too. Typing undoes in phrases.
+- **Cmd+S saves the concept** from anywhere, including while typing on the page.
+- **Drop an image file on an image** on the page to upload and replace it.
+- **Show changes**: a toolbar toggle outlines on the page every field that differs from the
+  published version, with a count.
+- **Link suggestions**: the destination field offers the page's anchors and internal paths.
+
 Optional polish added: selecting a field on the page scrolls to and highlights its inspector field
 without stealing focus, focusing an inspector field scrolls the page to it, Tab and Shift+Tab move
 between a link's label and destination, and the image control is reachable by keyboard.
@@ -75,6 +85,8 @@ Checked in the in-app browser at 1440 x 900 against the shared fixture.
 | 4 | Click "Explore the CMS", type in the label, set the destination to `javascript:alert(1)`, then `#features` | Label updated live. The bad destination was rejected with a message. `#features` applied. The editor never navigated. |
 | 6 | Edit a Hero highlight, a metric value with `{pageCount}`, a metric label, an introduction paragraph, a step title and body, a benefit, three redirect cells in quick succession, the record title, status, label and value, the code label, a new code line, the page-list body with `{siteName}`, a FAQ question and its answer, and the final call to action | Each edit changed only its own item or column in the inspector field. Token fields showed the stored text while focused and the resolved text after. Typing spaces in a FAQ question did not fold it. An emptied highlight was removed on leaving it. |
 | 7 | Move a Hero highlight up with the toolbar, add one, type it, press Enter and type another, Alt+Down, remove one; add a step, type its title, Alt+Up, Alt+Down; press Alt+Up three times quickly on the last FAQ question | The inspector field showed each new order and item. The caret followed moved items and landed in new ones. The added step was a copy with its title selected. The FAQ item ended first. |
+| 8 | Type in the headline, press Cmd+Z with focus on the page, click Redo, press Cmd+S on the page, turn on Show changes | Undo and redo restored and reapplied the headline. "Concept saved" appeared. The changed headline, button label, and image were outlined and the toggle counted them. |
+| 9 | Send the editor a dropped PDF, then a dropped PNG, then Undo | The PDF was refused with a message and the image kept. The PNG was uploaded, shown on the page, and Undo put the old image back. |
 | 5a | Save concept, reload the editor | Headline, label, destination, and uploaded image were still there. |
 | 5b | Fetch the standalone site after saving | Still the previously published headline, link, and image. |
 | 5c | Switch to Published, click and type on the page | Published values shown. Typing did nothing, no controls appeared. |
@@ -84,9 +96,9 @@ Checked in the in-app browser at 1440 x 900 against the shared fixture.
 
 | Project | Lint | Types | Tests | Build |
 | --- | --- | --- | --- | --- |
-| CMS | pass | pass | 374 passed | pass |
+| CMS | pass | pass | 377 passed | pass |
 | Website | pass | pass | 10 passed | pass |
-| Preview package | formatting pass (no linter configured) | pass | 15 passed | pass |
+| Preview package | formatting pass (no linter configured) | pass | 20 passed | pass |
 
 `tests/lib/supabase.test.ts` failed on the shared baseline because the client was created with an
 explicit `undefined` third argument. That call is fixed here.
@@ -114,6 +126,13 @@ explicit `undefined` third argument. That call is fixed here.
 - The block-shaping rules are duplicated between the CMS GraphQL resolvers and the website preview.
 - The first unsaved edit shows the concept bar above the preview, which moves the page down a little.
   That behaviour predates this work.
+- A real file drag from the desktop could not be driven in the in-app browser. The page half of
+  image drop is covered by a unit test, and the editor half was run in the browser with a real file
+  and a real upload by sending the editor the same message the page sends.
+- The link suggestion list is a native browser dropdown and did not show in screenshots; the field
+  did show its suggestion arrow.
+- Undo history covers content blocks only, not page title, slug, or SEO fields, and is lost on
+  reload.
 - The file-upload dialog itself was exercised by setting the file input from script, because the
   in-app browser cannot drive the native file chooser.
 
