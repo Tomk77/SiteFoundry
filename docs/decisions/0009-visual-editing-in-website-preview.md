@@ -22,7 +22,8 @@ or added and reordered blocks, and it gave editors no way to change images or li
   caret and selection survive every snapshot.
 - List fields stay one stored string. The website marks each rendered item with its position and,
   for `|` separated lines, its column. The package rebuilds the whole field value from the edited
-  piece, so the CMS still receives ordinary field edits. Fields that display resolved tokens switch
+  piece, so the CMS still receives ordinary field edits. Adding, removing, and reordering items work
+  the same way from a toolbar the package shows next to the item being edited. Fields that display resolved tokens switch
   to their stored text while they are edited.
 - The preview package owns the on-page controls and draws them in a shadow root: a link-destination
   popover and a "Replace image" control. It intercepts every link click in the capture phase, so
