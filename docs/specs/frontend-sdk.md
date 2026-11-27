@@ -33,6 +33,8 @@ GraphQL integration.
 - `scaffoldBlockProps(blockId)` marks a block. `scaffoldEditableFieldProps(fieldKey, mode)` marks
   plain text. `scaffoldLinkFieldProps(urlKey)` marks a link whose visible label is an editable text
   field. `scaffoldImageFieldProps(srcKey, altKey)` marks an image.
+  `scaffoldItemFieldProps(fieldKey, index, part, parts, separator)` marks one item, or one `|`
+  column of an item, of a list field; `readItemPart` and `writeItemPart` are the matching rules.
 - `createScaffoldPreviewBridge` exposes `getState()` and `subscribe()` with the current blocks, the
   editable flag, and the field being typed in. The React adapter returns the same state from
   `useScaffoldPreview` and offers `ScaffoldText`, which never re-renders the text an editor is typing.

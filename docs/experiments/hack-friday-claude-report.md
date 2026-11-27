@@ -22,9 +22,9 @@ All work is on the local branch `codex/hack-friday-claude` in each project. Noth
 
 | Project | Start | Final |
 | --- | --- | --- |
-| CMS (SiteFoundry) | `42b87ee` | the commit that adds this report |
-| Website | `4d39385` | `3784669` |
-| Preview package | `55d6c91` | `af883a4` |
+| CMS (SiteFoundry) | `42b87ee` | the latest commit on the branch |
+| Website | `4d39385` | the latest commit on the branch |
+| Preview package | `55d6c91` | the latest commit on the branch |
 
 ## What was built
 
@@ -34,6 +34,12 @@ All work is on the local branch `codex/hack-friday-claude` in each project. Noth
 - **Text.** Click anywhere in annotated text and type. The caret lands where you click, on the first
   click too. Selection replacement, backspace, and plain-text paste work as in a text field. Enter or
   blur commits, Escape restores. The inspector mirrors the value and shows "Editing on page".
+- **Every visible homepage field.** Besides headings and paragraphs, the page edits single list
+  items (Hero highlights, feature benefits), single `|` columns (metric values and labels, step
+  titles and bodies, redirect source, destination and status, record labels and values, FAQ questions
+  and answers), separate introduction paragraphs, and the multi-line code sample. Fields that show a
+  resolved token, such as `{pageCount}`, switch to the stored text while edited. Emptying an item and
+  leaving it removes it.
 - **Images.** Click an image to select it, then "Replace image" (or double-click, or Enter). The
   picker lists the media bucket and uploads PNG, JPEG, WebP, and GIF up to 10 MB. A choice applies at
   once. Cancel or Escape restores the previous image and alt text. Unsupported files and failed
@@ -64,6 +70,7 @@ Checked in the in-app browser at 1440 x 900 against the shared fixture.
 | 3b | Upload an SVG | "not a supported image" message, image kept. |
 | 3c | Upload a second PNG fixture | Asset created, selected, and shown on the page at once. |
 | 4 | Click "Explore the CMS", type in the label, set the destination to `javascript:alert(1)`, then `#features` | Label updated live. The bad destination was rejected with a message. `#features` applied. The editor never navigated. |
+| 6 | Edit a Hero highlight, a metric value with `{pageCount}`, a metric label, an introduction paragraph, a step title and body, a benefit, three redirect cells in quick succession, the record title, status, label and value, the code label, a new code line, the page-list body with `{siteName}`, a FAQ question and its answer, and the final call to action | Each edit changed only its own item or column in the inspector field. Token fields showed the stored text while focused and the resolved text after. Typing spaces in a FAQ question did not fold it. An emptied highlight was removed on leaving it. |
 | 5a | Save concept, reload the editor | Headline, label, destination, and uploaded image were still there. |
 | 5b | Fetch the standalone site after saving | Still the previously published headline, link, and image. |
 | 5c | Switch to Published, click and type on the page | Published values shown. Typing did nothing, no controls appeared. |
@@ -75,21 +82,25 @@ Checked in the in-app browser at 1440 x 900 against the shared fixture.
 | --- | --- | --- | --- | --- |
 | CMS | pass | pass | 374 passed | pass |
 | Website | pass | pass | 10 passed | pass |
-| Preview package | formatting pass (no linter configured) | pass | 8 passed | pass |
+| Preview package | formatting pass (no linter configured) | pass | 12 passed | pass |
 
 `tests/lib/supabase.test.ts` failed on the shared baseline because the client was created with an
 explicit `undefined` third argument. That call is fixed here.
 
 ## Known gaps
 
-- The dev servers could not be restarted from the agent session. The CMS Vite config now serves the
-  linked preview package unbundled so rebuilt package code loads without a restart, and the apps'
-  installed package copies were refreshed by copying the build output. A clean
-  `pnpm install` plus restart of both apps is the tidy way to do the same.
+- Both dev servers were restarted cleanly on 4200 and 4201 after the final changes, and the earlier
+  Vite workaround was removed. `pnpm install` does not re-copy the `file:` preview package when its
+  version is unchanged, so after rebuilding the package copy `dist` into each app's installed copy
+  (see below) or bump the package version.
 - Images are public storage URLs, not managed media. Uploads are public before publishing.
 - The bucket name defaults to the lab's `hack-friday-media` (`VITE_SUPABASE_MEDIA_BUCKET` overrides).
-- List fields (highlights, steps, FAQ items) and token fields (`{pageCount}`) are not editable on the
-  page. They update live from the inspector.
+- List items are edited in place but added and reordered in the inspector.
+- Clicking a field that displays a resolved token places the caret approximately, because the text
+  changes to the stored value on click.
+- Not editable on the page because they are not visible text: image alt text (in the image picker),
+  the metrics accessible label, feature icon and visual type, step icons, and the page-list maximum.
+  Page-list cards, header, and footer come from other published content, not from homepage fields.
 - Only the homepage route mounts the live renderer. Other website pages still use the basic bridge.
 - Emptying a field that is not being edited on the page removes its element, as on the public site.
   Refill it from the inspector.
@@ -114,7 +125,15 @@ After changing the preview package:
 cd claude/Scaffold_CMS_Preview && pnpm build
 ```
 
-Then run `pnpm install` in `claude/SiteFoundry` and `claude/Scaffold_CMS_Website` and restart both.
+Then refresh each app's installed copy and restart both apps:
+
+```sh
+for app in SiteFoundry Scaffold_CMS_Website; do
+  target=$(readlink -f "claude/$app/node_modules/@scaffold-cms/preview")
+  rm -rf "$target/dist" && cp -R claude/Scaffold_CMS_Preview/dist "$target/dist"
+done
+rm -rf claude/SiteFoundry/node_modules/.vite
+```
 
 To put the homepage back on the shared fixture, publish it, and remove uploaded test assets:
 

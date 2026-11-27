@@ -31,7 +31,8 @@ preview remains the fallback when no preview website is configured.
 - Reading concepts through REST or GraphQL.
 - Shareable or standalone confidential preview sessions.
 - A managed media library. Image fields remain URL strings.
-- Rich text, list items, and token-bearing fields as inline text. They update live from the sidebar.
+- Rich text formatting, and adding or reordering list items on the page. Existing items are edited
+  in place; new items are added in the sidebar.
 - Inferring field identity from arbitrary website markup without website integration.
 - Supporting more than one website for a company in the initial product scope.
 
@@ -93,6 +94,11 @@ REST, GraphQL, Supabase, or administration capability to the consuming website.
   The editor must be able to change its label and destination on the page and open the destination in
   a new tab. Destinations are root-relative paths, anchors, or HTTPS addresses.
 - **REQ-015:** No link in a preview, editable or read-only, may navigate the iframe.
+- **REQ-016:** Every visible field of a homepage block must be editable on the page, including single
+  items and `|` columns of list fields, paragraphs of multi-paragraph fields, and multi-line code.
+  Fields that display a resolved `{token}` must show their stored text while being edited.
+- **REQ-017:** Emptying a list item and leaving it removes the item. Quick edits to neighbouring
+  items of one field must not overwrite each other.
 
 ## 8. States and lifecycle
 
