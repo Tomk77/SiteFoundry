@@ -108,6 +108,12 @@ REST, GraphQL, Supabase, or administration capability to the consuming website.
 - **REQ-021:** The editor can highlight on the page every field that differs from the published
   version.
 - **REQ-022:** The link destination field suggests anchors and internal paths found on the page.
+- **REQ-023:** The field being edited on the page is tagged with its block and field name.
+- **REQ-024:** The selected block shows a toolbar on the page to move it up or down, duplicate it,
+  or remove it. The page scrolls to the block after the action. Undo covers each action.
+- **REQ-025:** With "show changes" on, the editor lists every unpublished field change; choosing
+  one reveals that field on the page and in the sidebar.
+- **REQ-026:** An image on the clipboard pasted while an image is selected replaces that image.
 - **REQ-017:** Emptying a list item and leaving it removes the item. Quick edits to neighbouring
   items of one field must not overwrite each other.
 

@@ -126,8 +126,7 @@ export function PageEditorScreen({ pageId }: PageEditorScreenProps) {
   } = usePreviewBridge({
     blocks: previewBlocks,
     changed: changes.changed,
-    onImageDropped: (id, key, file) => commandRef.current?.dropImage(id, key, file),
-    onShortcut: (action) => commandRef.current?.run(action),
+    commandRef,
     editable: !viewingPublished,
     path,
     previewBaseUrl: page?.previewUrl ?? "",
@@ -148,6 +147,7 @@ export function PageEditorScreen({ pageId }: PageEditorScreenProps) {
     onApply: applyBlockEdit,
     onReleasePreviewEdit: releaseEdit,
     onSave: () => void save(false),
+    onSelectBlock: selectBlock,
     showToast,
   });
 
@@ -278,7 +278,6 @@ export function PageEditorScreen({ pageId }: PageEditorScreenProps) {
     );
 
   const activePage = displayedPage ?? page;
-  const deviceWidth = { desktop: "100%", tablet: "820px", mobile: "390px" }[device];
 
   return (
     <main className="sc-editor [display:flex] [height:100vh] [width:100vw] [animation:sc-route-enter_140ms_ease-out] [flex-direction:column] [overflow:hidden] bg-canvas text-ink motion-reduce:[animation:none] dark:[color:#e9ecf1] dark:[background:#15181c] [&_button]:[font-family:inherit]">
@@ -308,7 +307,6 @@ export function PageEditorScreen({ pageId }: PageEditorScreenProps) {
           changes={changes}
           commands={commands}
           device={device}
-          deviceWidth={deviceWidth}
           path={path}
           previewKey={previewKey}
           previewLabel={previewLabel}
@@ -318,6 +316,7 @@ export function PageEditorScreen({ pageId }: PageEditorScreenProps) {
           refreshing={refreshing}
           srcDoc={srcDoc}
           onDeviceChange={setDevice}
+          onSelectChange={selectField}
           onOpenPreview={() => {
             if (!page.previewUrl) {
               showToast("Configure a preview website in Site Settings first");

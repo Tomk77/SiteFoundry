@@ -4,12 +4,13 @@ import {
   isPreviewClientMessage,
   type PreviewChangedField,
   type PreviewHostMessage,
-  type PreviewShortcut,
+  type PreviewLabels,
 } from "@scaffold-cms/preview";
 import type { ContentBlock } from "@/lib/page-editor";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 
 import { blockDefinitions } from "./editor-model";
+import type { EditorCommandHandlers } from "./use-editor-commands";
 import { isHeroInlineFieldKey, previewDocument } from "./preview-document";
 
 export interface InlineEditingField {
@@ -26,6 +27,8 @@ interface UsePreviewBridgeOptions {
   blocks: ContentBlock[];
   /** Fields to mark on the page as different from the published version. */
   changed: PreviewChangedField[];
+  /** Editor commands the page can trigger: shortcuts, dropped images, and block actions. */
+  commandRef: RefObject<EditorCommandHandlers | null>;
   editable: boolean;
   path: string;
   previewBaseUrl: string;
@@ -35,10 +38,21 @@ interface UsePreviewBridgeOptions {
   onBlockSelected: (id: string) => void;
   onFieldCancel: (id: string, fieldKey: string, value: string, statusLabel: string) => void;
   onFieldEdit: (id: string, fieldKey: string, value: string) => void;
-  onImageDropped: (id: string, fieldKey: string, file: File) => void;
   onImageRequested: (id: string, fieldKey: string, altKey: string) => void;
-  onShortcut: (action: PreviewShortcut) => void;
 }
+
+/** Editor names for blocks and fields, shown on the page next to what is being edited. */
+const previewLabels: PreviewLabels = {
+  blocks: Object.fromEntries(
+    Object.entries(blockDefinitions).map(([type, definition]) => [type, definition.label]),
+  ),
+  fields: Object.fromEntries(
+    Object.entries(blockDefinitions).map(([type, definition]) => [
+      type,
+      Object.fromEntries(definition.fields.map((field) => [field.key, field.label])),
+    ]),
+  ),
+};
 
 function hasField(block: ContentBlock, fieldKey: string) {
   return blockDefinitions[block.type].fields.some((field) => field.key === fieldKey);
@@ -94,10 +108,9 @@ export function usePreviewBridge({
   onBlockSelected,
   onFieldCancel,
   onFieldEdit,
-  onImageDropped,
   onImageRequested,
-  onShortcut,
   changed,
+  commandRef,
 }: UsePreviewBridgeOptions) {
   const previewRef = useRef<HTMLIFrameElement | null>(null);
   const pendingPreviewScroll = useRef<number | null>(null);
@@ -111,8 +124,6 @@ export function usePreviewBridge({
   const onFieldCancelRef = useRef(onFieldCancel);
   const onFieldEditRef = useRef(onFieldEdit);
   const onImageRequestedRef = useRef(onImageRequested);
-  const onImageDroppedRef = useRef(onImageDropped);
-  const onShortcutRef = useRef(onShortcut);
   const changedRef = useRef(changed);
   const [selectedField, setSelectedField] = useState<InlineEditingField | null>(null);
   const [channel, setChannel] = useState("");
@@ -143,17 +154,13 @@ export function usePreviewBridge({
     onFieldCancelRef.current = onFieldCancel;
     onFieldEditRef.current = onFieldEdit;
     onImageRequestedRef.current = onImageRequested;
-    onImageDroppedRef.current = onImageDropped;
-    onShortcutRef.current = onShortcut;
   }, [
     blocks,
     editable,
     onBlockSelected,
     onFieldCancel,
     onFieldEdit,
-    onImageDropped,
     onImageRequested,
-    onShortcut,
     selected,
     statusLabel,
   ]);
@@ -213,6 +220,7 @@ export function usePreviewBridge({
       blocks: blocksRef.current,
       editable: editableRef.current,
       changed: changedRef.current,
+      labels: previewLabels,
     });
   }, [postWebsite, websiteIdentity, websitePreviewUrl]);
 
@@ -294,7 +302,7 @@ export function usePreviewBridge({
         }
 
         if (message.type === "shortcut") {
-          onShortcutRef.current(message.action);
+          commandRef.current?.run(message.action);
 
           return;
         }
@@ -315,6 +323,12 @@ export function usePreviewBridge({
           return;
         }
 
+        if (message.type === "block-action") {
+          if (editableRef.current) commandRef.current?.blockAction(id, message.action);
+
+          return;
+        }
+
         const fieldKey = "fieldKey" in message ? message.fieldKey : "";
         if (!fieldKey || !hasField(block, fieldKey)) return;
         if (message.type === "select-field") {
@@ -327,7 +341,7 @@ export function usePreviewBridge({
         if (!editableRef.current) return;
         if (message.type === "drop-image") {
           if (hasField(block, message.altKey) && message.file instanceof File) {
-            onImageDroppedRef.current(id, fieldKey, message.file);
+            commandRef.current?.dropImage(id, fieldKey, message.file);
           }
 
           return;
@@ -413,6 +427,7 @@ export function usePreviewBridge({
   }, [
     beginEdit,
     channel,
+    commandRef,
     finishEdit,
     postLegacy,
     postWebsite,
@@ -446,7 +461,7 @@ export function usePreviewBridge({
 
   function selectField(id: string, fieldKey: string) {
     onBlockSelectedRef.current(id);
-    setSelectedField({ blockId: id, fieldKey });
+    revealField(id, fieldKey);
     if (websitePreviewUrl) {
       postWebsite({
         ...websiteIdentity(),

@@ -1,10 +1,17 @@
 import { imageFileProblem, uploadMediaAsset } from "@/lib/media-assets";
 import type { ContentBlock, EditablePage } from "@/lib/page-editor";
-import type { PreviewChangedField, PreviewShortcut } from "@scaffold-cms/preview";
+import type {
+  PreviewBlockAction,
+  PreviewChangedField,
+  PreviewShortcut,
+} from "@scaffold-cms/preview";
+
+import { blockDefinitions, nextBlockId } from "./editor-model";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 export interface EditorCommandHandlers {
+  blockAction: (blockId: string, action: PreviewBlockAction) => void;
   dropImage: (blockId: string, fieldKey: string, file: File) => void;
   run: (action: PreviewShortcut) => void;
 }
@@ -19,6 +26,7 @@ interface UseEditorCommandsOptions {
   onApply: (id: string, fieldKey: string, value: string) => void;
   onReleasePreviewEdit: () => void;
   onSave: () => void;
+  onSelectBlock: (id: string) => void;
   showToast: (message: string) => void;
 }
 
@@ -52,10 +60,30 @@ const noChanges: PreviewChangedField[] = [];
 export function useChangeHighlight(page: EditablePage | null, editable: boolean) {
   const [active, setActive] = useState(false);
   const changed = useMemo(() => changedFields(page), [page]);
+  const entries = useMemo(
+    () =>
+      changed.flatMap(({ blockId, fieldKey }) => {
+        const block = page?.blocks.find((item) => item.id === blockId);
+        if (!block) return [];
+        const definition = blockDefinitions[block.type];
+        const field = definition.fields.find((item) => item.key === fieldKey)?.label ?? fieldKey;
+
+        return [
+          {
+            blockId,
+            fieldKey,
+            label: `${definition.label} · ${field}`,
+            value: block.data[fieldKey] ?? "",
+          },
+        ];
+      }),
+    [changed, page],
+  );
 
   return {
     active: editable && active,
     changed: editable && active ? changed : noChanges,
+    entries,
     count: changed.length,
     toggle: () => setActive((value) => !value),
   };
@@ -74,18 +102,41 @@ export function useEditorCommands({
   onApply,
   onReleasePreviewEdit,
   onSave,
+  onSelectBlock,
   showToast,
 }: UseEditorCommandsOptions) {
   const [history, setHistory] = useState<History>(emptyHistory);
+  // The same history, readable right away by a command that follows a change within one frame.
+  const latestHistory = useRef<History>(emptyHistory);
+  const commitHistory = (next: History) => {
+    latestHistory.current = next;
+    setHistory(next);
+  };
+
   const blocks = page?.blocks;
   const pageId = page?.id;
-  const tracker = useRef({ pageId, blocks, at: 0, stepping: false });
+  // `isolate` marks a change that must be its own undo step, such as moving a block.
+  const tracker = useRef({
+    pageId,
+    blocks,
+    at: 0,
+    stepping: false,
+    isolate: false,
+    isolated: false,
+  });
 
   useEffect(() => {
     const tracked = tracker.current;
     if (tracked.pageId !== pageId) {
-      tracker.current = { pageId, blocks, at: 0, stepping: false };
-      setHistory(emptyHistory);
+      tracker.current = {
+        pageId,
+        blocks,
+        at: 0,
+        stepping: false,
+        isolate: false,
+        isolated: false,
+      };
+      commitHistory(emptyHistory);
 
       return;
     }
@@ -100,24 +151,26 @@ export function useEditorCommands({
     }
 
     if (!before || !blocks || JSON.stringify(before) === JSON.stringify(blocks)) return;
-    const startsStep = Date.now() - tracked.at > coalesceMilliseconds;
+    const startsStep =
+      tracked.isolate || tracked.isolated || Date.now() - tracked.at > coalesceMilliseconds;
+    tracked.isolated = tracked.isolate;
+    tracked.isolate = false;
     tracked.at = Date.now();
-    setHistory((value) => ({
-      past: startsStep ? [...value.past.slice(-99), before] : value.past,
-      future: [],
-    }));
+    const { past } = latestHistory.current;
+    commitHistory({ past: startsStep ? [...past.slice(-99), before] : past, future: [] });
   }, [blocks, pageId]);
 
   const step = (direction: "undo" | "redo") => {
-    const target = (direction === "undo" ? history.past : history.future).at(-1);
+    const { past, future } = latestHistory.current;
+    const target = (direction === "undo" ? past : future).at(-1);
     if (!page || !editable || !target) return;
     onReleasePreviewEdit();
     tracker.current.stepping = true;
     tracker.current.at = 0;
-    setHistory((value) =>
+    commitHistory(
       direction === "undo"
-        ? { past: value.past.slice(0, -1), future: [...value.future, page.blocks] }
-        : { past: [...value.past, page.blocks], future: value.future.slice(0, -1) },
+        ? { past: past.slice(0, -1), future: [...future, page.blocks] }
+        : { past: [...past, page.blocks], future: future.slice(0, -1) },
     );
     setPage((value) => (value ? { ...value, blocks: target } : value));
     setSavedLabel("Unsaved changes");
@@ -144,6 +197,32 @@ export function useEditorCommands({
       );
   };
 
+  const blockAction = (blockId: string, action: PreviewBlockAction) => {
+    const index = page?.blocks.findIndex((block) => block.id === blockId) ?? -1;
+    const block = page?.blocks[index];
+    if (!page || !editable || !block) return;
+    const next = [...page.blocks];
+    if (action === "remove") {
+      next.splice(index, 1);
+      showToast(`Removed ${blockDefinitions[block.type].label} block · Cmd+Z brings it back`);
+    } else if (action === "duplicate") {
+      const copy = { ...block, id: nextBlockId(page.blocks), data: { ...block.data } };
+      next.splice(index + 1, 0, copy);
+      window.setTimeout(() => onSelectBlock(copy.id), 60);
+    } else {
+      const target = index + (action === "up" ? -1 : 1);
+      const other = next[target];
+      if (!other) return;
+      next[target] = block;
+      next[index] = other;
+      window.setTimeout(() => onSelectBlock(block.id), 60);
+    }
+
+    tracker.current.isolate = true;
+    setPage((value) => (value ? { ...value, blocks: next } : value));
+    setSavedLabel("Unsaved changes");
+  };
+
   const run = (action: PreviewShortcut) => {
     if (action === "save") {
       if (editable) onSave();
@@ -153,7 +232,7 @@ export function useEditorCommands({
   };
 
   useEffect(() => {
-    commandRef.current = { dropImage, run };
+    commandRef.current = { blockAction, dropImage, run };
   });
 
   useEffect(() => {

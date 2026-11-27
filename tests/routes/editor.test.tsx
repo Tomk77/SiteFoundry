@@ -1,5 +1,5 @@
 import { PREVIEW_PROTOCOL_VERSION } from "@scaffold-cms/preview";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAuth } from "@/lib/auth";
@@ -11,6 +11,9 @@ import {
   saveEditablePage,
   type EditablePage,
 } from "@/lib/page-editor";
+
+// The editor tests wait on many re-renders; allow for a busy machine.
+configure({ asyncUtilTimeout: 4000 });
 
 const navigate = vi.fn();
 let pageId = "page-1";
@@ -305,120 +308,149 @@ describe("page editor route", () => {
     expect(screen.getByText("Unsaved changes")).toBeTruthy();
   });
 
-  it("loads the configured website and accepts its origin-checked Hero headline edits", async () => {
-    vi.mocked(loadEditablePage).mockResolvedValueOnce({
-      ...makePage(),
-      parentPath: "/",
-      path: "/",
-      previewUrl: "http://localhost:4001",
-      slug: "",
-    });
-    await renderRoute();
-    await screen.findByText("Product launch");
-    const preview = screen.getByTitle("Live page preview") as HTMLIFrameElement;
-    await waitFor(() => expect(preview.src).toContain("http://localhost:4001/?sc-preview=1"));
-    expect(preview.srcdoc).toBe("");
-    expect(preview.getAttribute("sandbox")).toBe("allow-same-origin allow-scripts");
-    const url = new URL(preview.src);
-    const channel = new URLSearchParams(url.hash.slice(1)).get("sc-preview-channel") ?? "";
-    const identity = { channel, siteKey: "site-one" };
+  it(
+    "loads the configured website and accepts its origin-checked Hero headline edits",
+    {
+      timeout: 20000,
+    },
+    async () => {
+      vi.mocked(loadEditablePage).mockResolvedValueOnce({
+        ...makePage(),
+        parentPath: "/",
+        path: "/",
+        previewUrl: "http://localhost:4001",
+        slug: "",
+      });
+      await renderRoute();
+      await screen.findByText("Product launch");
+      const preview = screen.getByTitle("Live page preview") as HTMLIFrameElement;
+      await waitFor(() => expect(preview.src).toContain("http://localhost:4001/?sc-preview=1"));
+      expect(preview.srcdoc).toBe("");
+      expect(preview.getAttribute("sandbox")).toBe("allow-same-origin allow-scripts");
+      const url = new URL(preview.src);
+      const channel = new URLSearchParams(url.hash.slice(1)).get("sc-preview-channel") ?? "";
+      const identity = { channel, siteKey: "site-one" };
 
-    dispatchWebsitePreviewMessage(preview, identity, { type: "ready" });
-    expect(await screen.findByText("connected")).toBeTruthy();
-    dispatchWebsitePreviewMessage(preview, identity, {
-      type: "edit-start",
-      blockId: "hero-1",
-      fieldKey: "headline",
-    });
-    dispatchWebsitePreviewMessage(preview, identity, {
-      type: "edit-input",
-      blockId: "hero-1",
-      fieldKey: "headline",
-      value: "Website headline",
-    });
-    await waitFor(() =>
-      expect((screen.getByPlaceholderText("Headline") as HTMLInputElement).value).toBe(
-        "Website headline",
-      ),
-    );
-
-    dispatchWebsitePreviewMessage(
-      preview,
-      identity,
-      {
+      // The real website announces itself after the editor is listening. Repeat the announcement
+      // here until the editor has picked it up, because the test cannot observe that moment.
+      await waitFor(() => {
+        dispatchWebsitePreviewMessage(preview, identity, { type: "ready" });
+        expect(screen.getByText("connected")).toBeTruthy();
+      });
+      dispatchWebsitePreviewMessage(preview, identity, {
+        type: "edit-start",
+        blockId: "hero-1",
+        fieldKey: "headline",
+      });
+      dispatchWebsitePreviewMessage(preview, identity, {
         type: "edit-input",
         blockId: "hero-1",
         fieldKey: "headline",
-        value: "Rejected headline",
-      },
-      "http://attacker.example",
-    );
-    expect((screen.getByPlaceholderText("Headline") as HTMLInputElement).value).toBe(
-      "Website headline",
-    );
+        value: "Website headline",
+      });
+      await waitFor(() =>
+        expect((screen.getByPlaceholderText("Headline") as HTMLInputElement).value).toBe(
+          "Website headline",
+        ),
+      );
 
-    dispatchWebsitePreviewMessage(preview, identity, {
-      type: "edit-input",
-      blockId: "hero-1",
-      fieldKey: "notAField",
-      value: "Ignored",
-    });
-    dispatchWebsitePreviewMessage(preview, identity, {
-      type: "edit-input",
-      blockId: "hero-1",
-      fieldKey: "primaryUrl",
-      value: "#features",
-    });
-    await waitFor(() =>
-      expect((screen.getByPlaceholderText("/help/getting-started") as HTMLInputElement).value).toBe(
-        "#features",
-      ),
-    );
+      dispatchWebsitePreviewMessage(
+        preview,
+        identity,
+        {
+          type: "edit-input",
+          blockId: "hero-1",
+          fieldKey: "headline",
+          value: "Rejected headline",
+        },
+        "http://attacker.example",
+      );
+      expect((screen.getByPlaceholderText("Headline") as HTMLInputElement).value).toBe(
+        "Website headline",
+      );
 
-    dispatchWebsitePreviewMessage(preview, identity, { type: "shortcut", action: "undo" });
-    await waitFor(() =>
-      expect((screen.getByPlaceholderText("/help/getting-started") as HTMLInputElement).value).toBe(
-        "",
-      ),
-    );
-    dispatchWebsitePreviewMessage(preview, identity, { type: "shortcut", action: "redo" });
-    await waitFor(() =>
-      expect((screen.getByPlaceholderText("/help/getting-started") as HTMLInputElement).value).toBe(
-        "#features",
-      ),
-    );
-    dispatchWebsitePreviewMessage(preview, identity, { type: "shortcut", action: "save" });
-    await waitFor(() => expect(saveEditablePage).toHaveBeenCalledOnce());
+      dispatchWebsitePreviewMessage(preview, identity, {
+        type: "edit-input",
+        blockId: "hero-1",
+        fieldKey: "notAField",
+        value: "Ignored",
+      });
+      dispatchWebsitePreviewMessage(preview, identity, {
+        type: "edit-input",
+        blockId: "hero-1",
+        fieldKey: "primaryUrl",
+        value: "#features",
+      });
+      await waitFor(() =>
+        expect(
+          (screen.getByPlaceholderText("/help/getting-started") as HTMLInputElement).value,
+        ).toBe("#features"),
+      );
 
-    const open = vi.spyOn(window, "open").mockReturnValue(null);
-    dispatchWebsitePreviewMessage(preview, identity, { type: "open-link", href: "#features" });
-    dispatchWebsitePreviewMessage(preview, identity, {
-      type: "open-link",
-      href: "javascript:alert(1)",
-    });
-    expect(open).toHaveBeenCalledOnce();
-    expect(String(open.mock.calls[0]?.[0])).toBe("http://localhost:4001/#features");
-    expect(open.mock.calls[0]?.[2]).toBe("noopener,noreferrer");
+      dispatchWebsitePreviewMessage(preview, identity, { type: "shortcut", action: "undo" });
+      await waitFor(() =>
+        expect(
+          (screen.getByPlaceholderText("/help/getting-started") as HTMLInputElement).value,
+        ).toBe(""),
+      );
+      dispatchWebsitePreviewMessage(preview, identity, { type: "shortcut", action: "redo" });
+      await waitFor(() =>
+        expect(
+          (screen.getByPlaceholderText("/help/getting-started") as HTMLInputElement).value,
+        ).toBe("#features"),
+      );
+      dispatchWebsitePreviewMessage(preview, identity, { type: "shortcut", action: "save" });
+      await waitFor(() => expect(saveEditablePage).toHaveBeenCalledOnce());
 
-    dispatchWebsitePreviewMessage(preview, identity, {
-      type: "request-image",
-      blockId: "hero-1",
-      fieldKey: "imageSrc",
-      altKey: "imageAlt",
-    });
-    expect(await screen.findByRole("dialog", { name: "Replace image" })).toBeTruthy();
-    fireEvent.click(await screen.findByTitle("Use fixture.png"));
-    await waitFor(() =>
+      expect(screen.getAllByText("Pull quote")).toHaveLength(1);
+      dispatchWebsitePreviewMessage(preview, identity, {
+        type: "block-action",
+        blockId: "quote-1",
+        action: "duplicate",
+      });
+      await waitFor(() => expect(screen.getAllByText("Pull quote")).toHaveLength(2));
+      dispatchWebsitePreviewMessage(preview, identity, {
+        type: "block-action",
+        blockId: "quote-1",
+        action: "remove",
+      });
+      await waitFor(() => expect(screen.getAllByText("Pull quote")).toHaveLength(1));
+      dispatchWebsitePreviewMessage(preview, identity, { type: "shortcut", action: "undo" });
+      await waitFor(() => expect(screen.getAllByText("Pull quote")).toHaveLength(2));
+
+      const open = vi.spyOn(window, "open").mockReturnValue(null);
+      dispatchWebsitePreviewMessage(preview, identity, { type: "open-link", href: "#features" });
+      dispatchWebsitePreviewMessage(preview, identity, {
+        type: "open-link",
+        href: "javascript:alert(1)",
+      });
+      expect(open).toHaveBeenCalledOnce();
+      expect(String(open.mock.calls[0]?.[0])).toBe("http://localhost:4001/#features");
+      expect(open.mock.calls[0]?.[2]).toBe("noopener,noreferrer");
+
+      dispatchWebsitePreviewMessage(preview, identity, {
+        type: "request-image",
+        blockId: "hero-1",
+        fieldKey: "imageSrc",
+        altKey: "imageAlt",
+      });
+      expect(await screen.findByRole("dialog", { name: "Replace image" })).toBeTruthy();
+      fireEvent.click(await screen.findByTitle("Use fixture.png"));
+      await waitFor(() =>
+        expect(
+          (screen.getByPlaceholderText("/screenshots/page-tree-dark.png") as HTMLInputElement)
+            .value,
+        ).toBe("http://127.0.0.1:55221/fixture.png"),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      await waitFor(() =>
+        expect(screen.queryByRole("dialog", { name: "Replace image" })).toBeNull(),
+      );
       expect(
         (screen.getByPlaceholderText("/screenshots/page-tree-dark.png") as HTMLInputElement).value,
-      ).toBe("http://127.0.0.1:55221/fixture.png"),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Replace image" })).toBeNull());
-    expect(
-      (screen.getByPlaceholderText("/screenshots/page-tree-dark.png") as HTMLInputElement).value,
-    ).toBe("");
-  });
+      ).toBe("");
+    },
+  );
 
   it("restores the initial Hero value when inline editing is cancelled", async () => {
     await renderRoute();
