@@ -542,9 +542,10 @@ Fields:
 
 Show a preview such as:
 
-> https://preview.example.com/about?sc-preview=…
+> https://preview.example.com/about?sc-preview=1#sc-preview-channel=…
 
-Do not display real secrets or complete preview tokens in designs.
+The embedded preview marker and channel are not credentials. Do not place administration sessions,
+Supabase secrets, service-role keys, or future confidential preview tokens in preview URLs.
 
 ### 11.3 URL behavior card
 

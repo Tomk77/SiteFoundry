@@ -59,8 +59,8 @@ The order below is a dependency-aware planning order, not a release commitment.
 |       15 | Header navigation and footer                     | Not started           | `docs/specs/navigation-and-footer.md`                | Page tree, sites and languages                                        |
 |       16 | Media library                                    | Not started           | `docs/specs/media-library.md`                        | Permissions, storage                                                  |
 |       17 | Structured non-page content                      | Not started           | `docs/specs/structured-content.md`                   | Schema system, permissions                                            |
-|       18 | Live preview                                     | Not started           | `docs/specs/live-preview.md`                         | Page editor, content APIs                                             |
-|       19 | Frontend delivery SDK and preview bridge package | Not started           | `docs/specs/frontend-sdk.md`                         | Live preview, REST and GraphQL content APIs, stable block identifiers |
+|       18 | Live preview                                     | Implemented (initial website-iframe proof of concept) | [Live preview](docs/specs/live-preview.md)           | Page editor, content APIs                                             |
+|       19 | Frontend delivery SDK and preview bridge package | Working specification | [Frontend SDK](docs/specs/frontend-sdk.md)           | Live preview, REST and GraphQL content APIs, stable block identifiers |
 |       20 | Search, filtering, and validation                | Not started           | `docs/specs/search-and-validation.md`                | Page tree, schema system                                              |
 |       21 | Admin information architecture                   | Not started           | `docs/specs/admin-information-architecture.md`       | All editor-facing features                                            |
 |       22 | Background jobs and webhooks                     | Not started           | `docs/specs/jobs-and-webhooks.md`                    | Publishing, content APIs                                              |
@@ -73,6 +73,11 @@ scheduled publication, and preview-token delivery keep the Revisions row at Work
 The initial code-defined page-block catalog, ordered editor composition, immutable save/publish
 snapshots, and typed REST/GraphQL delivery are implemented. Nested repeaters, rich text, media
 references, and user-defined components remain deferred.
+The administration preview includes a generated Hero-only inline-editing proof of concept for all
+non-image Hero fields and an initial consuming-website bridge for the real website's Hero headline.
+The separately installable `@scaffold-cms/preview` package supplies the versioned, exact-origin
+protocol and initial React adapter. Remaining fields, structural updates, standalone confidential
+preview sessions, published-data SDK helpers, and package publication remain deferred.
 The Site Settings row remains a working specification because the formal administration authentication, permission,
 invitation-delivery, DNS-verification, and export-worker contracts are unresolved. Its approved UI and
 synchronous persistence are implemented with Supabase RLS and guarded database functions. Since

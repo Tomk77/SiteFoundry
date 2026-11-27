@@ -3,6 +3,7 @@ import type { BlockType, EditablePage } from "@/lib/page-editor";
 import type { PageTemplateDefinition } from "@/lib/page-templates";
 
 import type { Tab } from "../editor-model";
+import type { InlineEditingField } from "../use-preview-bridge";
 import { ContentTab } from "./content-tab";
 import { SeoTab } from "./seo-tab";
 import { SettingsTab } from "./settings-tab";
@@ -11,6 +12,7 @@ interface EditorPanelProps {
   addMenu: boolean;
   availableTemplates: PageTemplateDefinition[];
   expanded: Record<string, boolean>;
+  inlineEditing: InlineEditingField | null;
   page: EditablePage;
   path: string;
   problems: string[];
@@ -24,6 +26,7 @@ interface EditorPanelProps {
   onMoveBlock: (id: string, direction: number) => void;
   onRemoveBlock: (id: string) => void;
   onSelectBlock: (id: string) => void;
+  onSelectField: (id: string, fieldKey: string) => void;
   onSelectTab: (tab: Tab) => void;
   onShowToast: (message: string) => void;
   onToggleAddMenu: () => void;
@@ -35,6 +38,7 @@ export function EditorPanel(props: EditorPanelProps) {
     addMenu,
     availableTemplates,
     expanded,
+    inlineEditing,
     page,
     path,
     problems,
@@ -48,6 +52,7 @@ export function EditorPanel(props: EditorPanelProps) {
     onMoveBlock,
     onRemoveBlock,
     onSelectBlock,
+    onSelectField,
     onSelectTab,
     onShowToast,
     onToggleAddMenu,
@@ -89,6 +94,7 @@ export function EditorPanel(props: EditorPanelProps) {
           <ContentTab
             addMenu={addMenu}
             expanded={expanded}
+            inlineEditing={inlineEditing}
             page={page}
             selected={selected}
             onAddBlock={onAddBlock}
@@ -96,6 +102,7 @@ export function EditorPanel(props: EditorPanelProps) {
             onMoveBlock={onMoveBlock}
             onRemoveBlock={onRemoveBlock}
             onSelectBlock={onSelectBlock}
+            onSelectField={onSelectField}
             onToggleAddMenu={onToggleAddMenu}
             onToggleExpanded={onToggleExpanded}
           />

@@ -18,13 +18,36 @@ import { EditorToolbar } from "./components/editor-toolbar";
 import { PreviewPane } from "./components/preview-pane";
 import { VersionContextBar } from "./components/version-context-bar";
 import { blockDefinitions, defaults, nextBlockId, type Device, type Tab } from "./editor-model";
-import { previewDocument } from "./preview-document";
 import { usePageVersions } from "./use-page-versions";
+import { usePreviewBridge } from "./use-preview-bridge";
 
 const editorPageCache = new Map<string, EditablePage>();
 
 interface PageEditorScreenProps {
   pageId?: string;
+}
+
+function withBlockField(page: EditablePage, id: string, key: string, value: string) {
+  return {
+    ...page,
+    blocks: page.blocks.map((block) =>
+      block.id === id ? { ...block, data: { ...block.data, [key]: value } } : block,
+    ),
+  };
+}
+
+function websitePreviewLabel(page: EditablePage | null, path: string) {
+  if (!page) return path;
+  if (!page.previewUrl) return `${page.siteName}${path}`;
+
+  try {
+    return new URL(
+      path,
+      page.previewUrl.endsWith("/") ? page.previewUrl : `${page.previewUrl}/`,
+    ).toString();
+  } catch {
+    return page.previewUrl;
+  }
 }
 
 export function PageEditorScreen({ pageId }: PageEditorScreenProps) {
@@ -49,8 +72,6 @@ export function PageEditorScreen({ pageId }: PageEditorScreenProps) {
   const [availableTemplates, setAvailableTemplates] = useState<PageTemplateDefinition[]>([]);
 
   const toastTimer = useRef<number | undefined>(undefined);
-  const previewRef = useRef<HTMLIFrameElement | null>(null);
-  const pendingPreviewScroll = useRef<number | null>(null);
 
   const saving = savingAction !== null;
   const { changeCount, discardConcept, displayedPage, save, setView, viewingPublished } =
@@ -62,6 +83,53 @@ export function PageEditorScreen({ pageId }: PageEditorScreenProps) {
       setSavingAction,
       showToast,
     });
+
+  const previewBlocks = (displayedPage ?? page)?.blocks ?? [];
+  const path = displayedPage
+    ? `${displayedPage.parentPath}${displayedPage.slug}`.replace(/\/{2,}/g, "/")
+    : "/";
+  const applyBlockEdit = (id: string, key: string, value: string) => {
+    if (viewingPublished) return;
+    setPage((currentPage) =>
+      currentPage ? withBlockField(currentPage, id, key, value) : currentPage,
+    );
+    setSavedLabel("Unsaved changes");
+  };
+
+  const cancelBlockEdit = (id: string, key: string, value: string, statusLabel: string) => {
+    setPage((currentPage) =>
+      currentPage ? withBlockField(currentPage, id, key, value) : currentPage,
+    );
+    setSavedLabel(statusLabel);
+  };
+
+  const handlePreviewBlockSelected = (id: string) => {
+    setSelected(id);
+    setExpanded((value) => ({ ...value, [id]: true }));
+    setTab("content");
+  };
+
+  const {
+    inlineEditing,
+    previewRef,
+    previewStatus,
+    previewUrl,
+    rememberPreviewScroll,
+    selectBlock,
+    selectField,
+    srcDoc,
+  } = usePreviewBridge({
+    blocks: previewBlocks,
+    editable: !viewingPublished,
+    path,
+    previewBaseUrl: page?.previewUrl ?? "",
+    selected,
+    siteKey: page?.siteKey ?? "",
+    statusLabel: savedLabel,
+    onBlockSelected: handlePreviewBlockSelected,
+    onFieldCancel: cancelBlockEdit,
+    onFieldEdit: applyBlockEdit,
+  });
 
   useEffect(() => {
     if (!authLoading && !user) void navigate({ to: "/auth" });
@@ -101,68 +169,6 @@ export function PageEditorScreen({ pageId }: PageEditorScreenProps) {
       .catch(() => setAvailableTemplates([]));
   }, [page?.siteLanguageId]);
 
-  useEffect(() => {
-    const onMessage = (event: MessageEvent) => {
-      const rawMessage: unknown = event.data;
-      if (!rawMessage || typeof rawMessage !== "object") return;
-      const message = rawMessage as Record<string, unknown>;
-      if (
-        !viewingPublished &&
-        message.source === "sc-preview" &&
-        (message.type === "select" || message.type === "select-field")
-      ) {
-        const id = typeof message.id === "string" ? message.id : "";
-        if (!id) return;
-        setSelected(id);
-        setExpanded((value) => ({ ...value, [id]: true }));
-        setTab("content");
-        if (message.type === "select-field") {
-          const fieldKey = typeof message.fieldKey === "string" ? message.fieldKey : "";
-          window.setTimeout(() => {
-            const field = document.querySelector<HTMLElement>(
-              `[data-editor-block="${CSS.escape(id)}"][data-editor-field="${CSS.escape(fieldKey)}"]`,
-            );
-            field?.scrollIntoView({ behavior: "smooth", block: "center" });
-            field?.focus({ preventScroll: true });
-          }, 80);
-        }
-      }
-
-      if (message.source === "sc-preview" && message.type === "ready" && selected) {
-        previewRef.current?.contentWindow?.postMessage(
-          { source: "sc-editor", type: "select", id: selected, scroll: false },
-          "*",
-        );
-        if (pendingPreviewScroll.current !== null) {
-          previewRef.current?.contentWindow?.postMessage(
-            {
-              source: "sc-editor",
-              type: "restore-scroll",
-              top: pendingPreviewScroll.current,
-            },
-            "*",
-          );
-          pendingPreviewScroll.current = null;
-        }
-      }
-    };
-
-    window.addEventListener("message", onMessage);
-
-    return () => window.removeEventListener("message", onMessage);
-  }, [selected, viewingPublished]);
-
-  const selectBlock = (id: string, scroll = true) => {
-    setSelected(id);
-    const notifyPreview = () =>
-      previewRef.current?.contentWindow?.postMessage(
-        { source: "sc-editor", type: "select", id, scroll },
-        "*",
-      );
-    notifyPreview();
-    window.setTimeout(notifyPreview, 150);
-  };
-
   function showToast(message: string) {
     window.clearTimeout(toastTimer.current);
     setToast(message);
@@ -182,9 +188,7 @@ export function PageEditorScreen({ pageId }: PageEditorScreenProps) {
     [displayedPage],
   );
 
-  const path = displayedPage
-    ? `${displayedPage.parentPath}${displayedPage.slug}`.replace(/\/{2,}/g, "/")
-    : "/";
+  const previewLabel = websitePreviewLabel(page, path);
 
   const update = (changes: Partial<EditablePage>) => {
     if (viewingPublished) return;
@@ -192,21 +196,10 @@ export function PageEditorScreen({ pageId }: PageEditorScreenProps) {
     setSavedLabel("Unsaved changes");
   };
 
-  const editBlock = (id: string, key: string, value: string) =>
-    page &&
-    (() => {
-      try {
-        pendingPreviewScroll.current = previewRef.current?.contentWindow?.scrollY ?? null;
-      } catch {
-        pendingPreviewScroll.current = null;
-      }
-
-      update({
-        blocks: page.blocks.map((block) =>
-          block.id === id ? { ...block, data: { ...block.data, [key]: value } } : block,
-        ),
-      });
-    })();
+  const editBlock = (id: string, key: string, value: string) => {
+    rememberPreviewScroll();
+    applyBlockEdit(id, key, value);
+  };
 
   const moveBlock = (id: string, direction: number) => {
     if (!page) return;
@@ -286,7 +279,6 @@ export function PageEditorScreen({ pageId }: PageEditorScreenProps) {
     );
 
   const activePage = displayedPage ?? page;
-  const srcDoc = previewDocument(activePage.blocks);
   const deviceWidth = { desktop: "100%", tablet: "820px", mobile: "390px" }[device];
 
   return (
@@ -318,11 +310,22 @@ export function PageEditorScreen({ pageId }: PageEditorScreenProps) {
           deviceWidth={deviceWidth}
           path={path}
           previewKey={previewKey}
+          previewLabel={previewLabel}
           previewRef={previewRef}
+          previewStatus={previewStatus}
+          previewUrl={previewUrl}
           refreshing={refreshing}
           srcDoc={srcDoc}
           onDeviceChange={setDevice}
-          onOpenPreview={() => showToast("Public preview will open when the frontend is connected")}
+          onOpenPreview={() => {
+            if (!page.previewUrl) {
+              showToast("Configure a preview website in Site Settings first");
+
+              return;
+            }
+
+            window.open(previewLabel, "_blank", "noopener,noreferrer");
+          }}
           onRefresh={() => {
             setRefreshing(true);
             setPreviewKey((value) => value + 1);
@@ -333,6 +336,7 @@ export function PageEditorScreen({ pageId }: PageEditorScreenProps) {
           addMenu={addMenu}
           availableTemplates={availableTemplates}
           expanded={expanded}
+          inlineEditing={inlineEditing}
           page={activePage}
           path={path}
           problems={problems}
@@ -346,6 +350,7 @@ export function PageEditorScreen({ pageId }: PageEditorScreenProps) {
           onMoveBlock={moveBlock}
           onRemoveBlock={removeBlock}
           onSelectBlock={selectBlock}
+          onSelectField={selectField}
           onSelectTab={setTab}
           onShowToast={showToast}
           onToggleAddMenu={() => setAddMenu((value) => !value)}

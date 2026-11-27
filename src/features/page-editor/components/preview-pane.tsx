@@ -8,7 +8,10 @@ interface PreviewPaneProps {
   deviceWidth: string;
   path: string;
   previewKey: number;
+  previewLabel: string;
   previewRef: RefObject<HTMLIFrameElement | null>;
+  previewStatus: "connected" | "connecting" | "generated";
+  previewUrl: string | null;
   refreshing: boolean;
   srcDoc: string;
   onDeviceChange: (device: Device) => void;
@@ -21,7 +24,10 @@ export function PreviewPane({
   deviceWidth,
   path,
   previewKey,
+  previewLabel,
   previewRef,
+  previewStatus,
+  previewUrl,
   refreshing,
   srcDoc,
   onDeviceChange,
@@ -52,8 +58,8 @@ export function PreviewPane({
         </div>
         <div className="sc-preview-url [display:flex] [height:32px] [max-width:440px] [min-width:0] [flex:1] [align-items:center] [gap:8px] [border-radius:999px] bg-surface [padding:0_12px] [border:1px_solid_var(--sc-border)] dark:[border-color:#3d444e] dark:[color:#e9ecf1] dark:[background:#1d2126] [&>b]:[border-radius:999px] [&>b]:bg-concept-soft [&>b]:[padding:1px_6px] [&>b]:[font-size:10px] [&>b]:text-concept [&>i]:[font-size:12px] [&>i]:[color:#1f9d57] [&>span]:[flex:1] [&>span]:[overflow:hidden] [&>span]:[text-overflow:ellipsis] [&>span]:[white-space:nowrap] [&>span]:text-ink-muted [&>span]:[font:12px_'Geist_Mono'] dark:[&>span]:[color:#a7aeb8]">
           <i className="ph-fill ph-lock-simple" />
-          <span>acme.com{path}</span>
-          <b>Preview</b>
+          <span>{previewLabel || path}</span>
+          <b>{previewStatus === "generated" ? "Generated" : previewStatus}</b>
         </div>
         <Button
           unstyled
@@ -72,7 +78,9 @@ export function PreviewPane({
           ref={previewRef}
           key={previewKey}
           title="Live page preview"
-          srcDoc={srcDoc}
+          sandbox={previewUrl ? "allow-same-origin allow-scripts" : undefined}
+          src={previewUrl ?? undefined}
+          srcDoc={previewUrl ? undefined : srcDoc}
           style={{
             width: deviceWidth,
             borderRadius: device === "desktop" ? 6 : 14,

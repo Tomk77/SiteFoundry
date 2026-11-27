@@ -10,6 +10,7 @@ let browserClient: BrowserSupabaseClient | null = null;
 export function getSupabaseBrowserClient(): BrowserSupabaseClient | null {
   const rawUrl: unknown = import.meta.env.VITE_SUPABASE_URL;
   const rawPublishableKey: unknown = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+  const rawCookieName: unknown = import.meta.env.VITE_SUPABASE_COOKIE_NAME;
   const url = typeof rawUrl === "string" ? rawUrl : undefined;
   const publishableKey = typeof rawPublishableKey === "string" ? rawPublishableKey : undefined;
 
@@ -17,7 +18,12 @@ export function getSupabaseBrowserClient(): BrowserSupabaseClient | null {
     return null;
   }
 
-  browserClient ??= createBrowserClient<Database>(url, publishableKey);
+  const cookieName = typeof rawCookieName === "string" ? rawCookieName.trim() : "";
+  browserClient ??= createBrowserClient<Database>(
+    url,
+    publishableKey,
+    cookieName ? { cookieOptions: { name: cookieName } } : undefined,
+  );
 
   return browserClient;
 }
