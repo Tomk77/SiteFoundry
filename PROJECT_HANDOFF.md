@@ -36,6 +36,13 @@ The CMS will serve content through REST and GraphQL. Consuming websites remain r
   values without taking focus. The editor sends only its ephemeral in-memory concept; normal website
   requests remain published-only, Save concept persists a draft, and Publish changes public delivery.
   The generated preview remains the fallback and retains its broader Hero proof of concept.
+- The Hack Friday Claude candidate (2026-11-27, ADR 0009) turns that slice into visual editing. The
+  website renders the editor's whole concept with its real components inside the preview. Editors
+  type into text where they click, replace images through an asset picker that lists and uploads to
+  a public storage bucket, and edit link labels and destinations on the page without navigating.
+  Protocol version 2 adds field kinds, `request-image`, and `open-link`. The media bucket name comes
+  from `VITE_SUPABASE_MEDIA_BUCKET` and defaults to the lab's `hack-friday-media`. Results and restart
+  steps are in `docs/experiments/hack-friday-claude-report.md`.
 - Page templates are implemented as language-scoped database definitions with production editing, draft/published lifecycle, revision history, validation, fallback selection, usage reporting, and copy-on-create page creation.
 - Site Settings has a Supabase-backed Tailwind implementation covering General, People & access, Languages, Domains & preview, and Advanced. It includes URL-restorable navigation, real accounts and memberships, role presets, scoped access, responsive layouts, persisted invitations, guarded ownership transfer and deletion, domain verification requests, and queued exports. RLS limits settings mutations to owners and administrators and limits other roles to a conservative view of their own access. Invitation delivery/acceptance, DNS verification, export generation, and the final formal permission contract remain unresolved.
 - Administration source is feature-first. Every TanStack route is a thin typed adapter importing a feature through its public `index.ts`; the Page Editor is split into focused coordinator, model, preview, toolbar, panel, tab, and overlay modules, while navigation separates tree operations, cards, and previews. Remaining oversized proof-of-concept coordinators have explicit no-growth baselines.

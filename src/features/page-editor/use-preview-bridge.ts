@@ -7,6 +7,7 @@ import {
 import type { ContentBlock } from "@/lib/page-editor";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { blockDefinitions } from "./editor-model";
 import { isHeroInlineFieldKey, previewDocument } from "./preview-document";
 
 export interface InlineEditingField {
@@ -30,6 +31,31 @@ interface UsePreviewBridgeOptions {
   onBlockSelected: (id: string) => void;
   onFieldCancel: (id: string, fieldKey: string, value: string, statusLabel: string) => void;
   onFieldEdit: (id: string, fieldKey: string, value: string) => void;
+  onImageRequested: (id: string, fieldKey: string, altKey: string) => void;
+}
+
+function hasField(block: ContentBlock, fieldKey: string) {
+  return blockDefinitions[block.type].fields.some((field) => field.key === fieldKey);
+}
+
+/** Opens a link destination from the preview in a new tab, so the editor itself never navigates. */
+function openDestination(href: string, pageUrl: string) {
+  try {
+    const page = new URL(pageUrl);
+    page.search = "";
+    page.hash = "";
+    const url = new URL(href, page);
+    if (url.protocol !== "https:" && url.origin !== page.origin) return;
+    window.open(url, "_blank", "noopener,noreferrer");
+  } catch {
+    // An unparsable destination is ignored; the preview already reports it to the editor.
+  }
+}
+
+function inspectorField(id: string, fieldKey: string) {
+  return document.querySelector<HTMLElement>(
+    `[data-editor-block="${CSS.escape(id)}"][data-editor-field="${CSS.escape(fieldKey)}"]`,
+  );
 }
 
 function messageValue(message: Record<string, unknown>, key: string) {
@@ -62,6 +88,7 @@ export function usePreviewBridge({
   onBlockSelected,
   onFieldCancel,
   onFieldEdit,
+  onImageRequested,
 }: UsePreviewBridgeOptions) {
   const previewRef = useRef<HTMLIFrameElement | null>(null);
   const pendingPreviewScroll = useRef<number | null>(null);
@@ -74,6 +101,8 @@ export function usePreviewBridge({
   const onBlockSelectedRef = useRef(onBlockSelected);
   const onFieldCancelRef = useRef(onFieldCancel);
   const onFieldEditRef = useRef(onFieldEdit);
+  const onImageRequestedRef = useRef(onImageRequested);
+  const [selectedField, setSelectedField] = useState<InlineEditingField | null>(null);
   const [channel, setChannel] = useState("");
   const [inlineEditing, setInlineEditing] = useState<InlineEditingField | null>(null);
   const [previewStatus, setPreviewStatus] = useState<"connected" | "connecting" | "generated">(
@@ -101,7 +130,25 @@ export function usePreviewBridge({
     onBlockSelectedRef.current = onBlockSelected;
     onFieldCancelRef.current = onFieldCancel;
     onFieldEditRef.current = onFieldEdit;
-  }, [blocks, editable, onBlockSelected, onFieldCancel, onFieldEdit, selected, statusLabel]);
+    onImageRequestedRef.current = onImageRequested;
+  }, [
+    blocks,
+    editable,
+    onBlockSelected,
+    onFieldCancel,
+    onFieldEdit,
+    onImageRequested,
+    selected,
+    statusLabel,
+  ]);
+
+  // Shows the matching inspector field without taking keyboard focus away from the page.
+  const revealField = useCallback((id: string, fieldKey: string) => {
+    setSelectedField({ blockId: id, fieldKey });
+    window.setTimeout(() => {
+      inspectorField(id, fieldKey)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 80);
+  }, []);
 
   useEffect(() => {
     if (!activeEditRef.current) setSrcDoc(previewDocument(blocks, { editable }));
@@ -229,25 +276,45 @@ export function usePreviewBridge({
           return;
         }
 
+        if (message.type === "open-link") {
+          if (websitePreviewUrl) openDestination(message.href, websitePreviewUrl);
+
+          return;
+        }
+
         const id = "blockId" in message ? message.blockId : "";
         const block = blocksRef.current.find((item) => item.id === id);
         if (!block) return;
         if (message.type === "select-block") {
+          setSelectedField(null);
           onBlockSelectedRef.current(id);
 
           return;
         }
 
         const fieldKey = "fieldKey" in message ? message.fieldKey : "";
-        if (!fieldKey) return;
+        if (!fieldKey || !hasField(block, fieldKey)) return;
         if (message.type === "select-field") {
           onBlockSelectedRef.current(id);
+          revealField(id, fieldKey);
 
           return;
         }
 
-        if (block.type !== "hero" || fieldKey !== "headline") return;
-        if (message.type === "edit-start") beginEdit(block, fieldKey);
+        if (!editableRef.current) return;
+        if (message.type === "request-image") {
+          if (hasField(block, message.altKey)) {
+            onImageRequestedRef.current(id, fieldKey, message.altKey);
+          }
+
+          return;
+        }
+
+        if (message.type === "edit-start") {
+          beginEdit(block, fieldKey);
+          revealField(id, fieldKey);
+        }
+
         if (message.type === "edit-input") onFieldEditRef.current(id, fieldKey, message.value);
         if (message.type === "edit-commit") finishEdit(id, fieldKey, false);
         if (message.type === "edit-cancel") finishEdit(id, fieldKey, true);
@@ -318,6 +385,7 @@ export function usePreviewBridge({
     finishEdit,
     postLegacy,
     postWebsite,
+    revealField,
     sendWebsiteSnapshot,
     siteKey,
     websiteIdentity,
@@ -330,6 +398,7 @@ export function usePreviewBridge({
   }, [blocks, editable, sendWebsiteSnapshot]);
 
   function selectBlock(id: string, scroll = true) {
+    setSelectedField(null);
     onBlockSelectedRef.current(id);
     if (websitePreviewUrl) {
       postWebsite({ ...websiteIdentity(), type: "select-block", blockId: id, scroll });
@@ -340,13 +409,14 @@ export function usePreviewBridge({
 
   function selectField(id: string, fieldKey: string) {
     onBlockSelectedRef.current(id);
+    setSelectedField({ blockId: id, fieldKey });
     if (websitePreviewUrl) {
       postWebsite({
         ...websiteIdentity(),
         type: "select-field",
         blockId: id,
         fieldKey,
-        scroll: false,
+        scroll: true,
       });
     } else {
       postLegacy({ source: "sc-editor", type: "select-field", id, fieldKey, scroll: false });
@@ -375,6 +445,7 @@ export function usePreviewBridge({
     rememberPreviewScroll,
     selectBlock,
     selectField,
+    selectedField,
     srcDoc,
   };
 }

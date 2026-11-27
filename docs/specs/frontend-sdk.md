@@ -3,7 +3,7 @@
 - Status: Working specification (initial preview bridge package implemented)
 - Owner: Unassigned
 - Created: 2026-08-28
-- Last updated: 2026-08-28
+- Last updated: 2026-11-27
 - Related specifications: Live preview, REST API, GraphQL API, page editor
 
 ## Summary
@@ -27,6 +27,18 @@ GraphQL integration.
 - Activation: `?sc-preview=1` plus a channel identifier in the URL fragment.
 - Markup integration: websites explicitly annotate stable block and field identifiers.
 - Version 1 proof of concept: the Scaffold marketing website annotates the homepage Hero headline.
+
+## Visual editing contract (protocol version 2)
+
+- `scaffoldBlockProps(blockId)` marks a block. `scaffoldEditableFieldProps(fieldKey, mode)` marks
+  plain text. `scaffoldLinkFieldProps(urlKey)` marks a link whose visible label is an editable text
+  field. `scaffoldImageFieldProps(srcKey, altKey)` marks an image.
+- `createScaffoldPreviewBridge` exposes `getState()` and `subscribe()` with the current blocks, the
+  editable flag, and the field being typed in. The React adapter returns the same state from
+  `useScaffoldPreview` and offers `ScaffoldText`, which never re-renders the text an editor is typing.
+- The package draws its link popover and image control in a shadow root and removes them, with its
+  styles, outside preview.
+- `linkDestinationProblem(value)` is the shared rule for acceptable link destinations.
 
 ## Security requirements
 

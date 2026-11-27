@@ -1,3 +1,4 @@
+import { PREVIEW_PROTOCOL_VERSION } from "@scaffold-cms/preview";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -35,6 +36,20 @@ vi.mock("@/lib/page-editor", () => ({
   saveEditablePage: vi.fn(),
 }));
 vi.mock("@/lib/page-templates-data", () => ({ loadPageTemplates: vi.fn() }));
+vi.mock("@/lib/media-assets", () => ({
+  acceptedImageTypes: ["image/png"],
+  imageFileProblem: () => "",
+  listMediaAssets: () =>
+    Promise.resolve([
+      {
+        name: "fixture.png",
+        url: "http://127.0.0.1:55221/fixture.png",
+        bytes: 2048,
+        updatedAt: null,
+      },
+    ]),
+  uploadMediaAsset: vi.fn(),
+}));
 
 vi.mock("@/components/loading", () => ({
   LoadingSplash: () => <div>Authentication loading</div>,
@@ -105,7 +120,7 @@ function dispatchWebsitePreviewMessage(
     new MessageEvent("message", {
       data: {
         source: "scaffold-preview",
-        version: 1,
+        version: PREVIEW_PROTOCOL_VERSION,
         ...identity,
         ...data,
       },
@@ -341,6 +356,53 @@ describe("page editor route", () => {
     expect((screen.getByPlaceholderText("Headline") as HTMLInputElement).value).toBe(
       "Website headline",
     );
+
+    dispatchWebsitePreviewMessage(preview, identity, {
+      type: "edit-input",
+      blockId: "hero-1",
+      fieldKey: "notAField",
+      value: "Ignored",
+    });
+    dispatchWebsitePreviewMessage(preview, identity, {
+      type: "edit-input",
+      blockId: "hero-1",
+      fieldKey: "primaryUrl",
+      value: "#features",
+    });
+    await waitFor(() =>
+      expect((screen.getByPlaceholderText("/help/getting-started") as HTMLInputElement).value).toBe(
+        "#features",
+      ),
+    );
+
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    dispatchWebsitePreviewMessage(preview, identity, { type: "open-link", href: "#features" });
+    dispatchWebsitePreviewMessage(preview, identity, {
+      type: "open-link",
+      href: "javascript:alert(1)",
+    });
+    expect(open).toHaveBeenCalledOnce();
+    expect(String(open.mock.calls[0]?.[0])).toBe("http://localhost:4001/#features");
+    expect(open.mock.calls[0]?.[2]).toBe("noopener,noreferrer");
+
+    dispatchWebsitePreviewMessage(preview, identity, {
+      type: "request-image",
+      blockId: "hero-1",
+      fieldKey: "imageSrc",
+      altKey: "imageAlt",
+    });
+    expect(await screen.findByRole("dialog", { name: "Replace image" })).toBeTruthy();
+    fireEvent.click(await screen.findByTitle("Use fixture.png"));
+    await waitFor(() =>
+      expect(
+        (screen.getByPlaceholderText("/screenshots/page-tree-dark.png") as HTMLInputElement).value,
+      ).toBe("http://127.0.0.1:55221/fixture.png"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Replace image" })).toBeNull());
+    expect(
+      (screen.getByPlaceholderText("/screenshots/page-tree-dark.png") as HTMLInputElement).value,
+    ).toBe("");
   });
 
   it("restores the initial Hero value when inline editing is cancelled", async () => {

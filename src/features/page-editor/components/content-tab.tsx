@@ -11,9 +11,11 @@ interface ContentTabProps {
   page: EditablePage;
   selected: string | null;
   inlineEditing: InlineEditingField | null;
+  selectedField: InlineEditingField | null;
   expanded: Record<string, boolean>;
   addMenu: boolean;
   onAddBlock: (type: BlockType) => void;
+  onChooseImage: (id: string, fieldKey: string, altKey: string) => void;
   onEditBlock: (id: string, key: string, value: string) => void;
   onMoveBlock: (id: string, direction: number) => void;
   onRemoveBlock: (id: string) => void;
@@ -27,9 +29,11 @@ export function ContentTab({
   page,
   selected,
   inlineEditing,
+  selectedField,
   expanded,
   addMenu,
   onAddBlock,
+  onChooseImage,
   onEditBlock,
   onMoveBlock,
   onRemoveBlock,
@@ -111,7 +115,9 @@ export function ContentTab({
                   <label
                     className="sc-editor-field [display:flex] [flex-direction:column] [gap:5px] [&>em]:[display:flex] [&>em]:[align-items:flex-start] [&>em]:[gap:5px] [&>em]:[font-size:11.5px] [&>em]:[line-height:1.4] [&>em]:text-concept [&>em]:[font-style:normal] [&>p]:[margin:0] [&>p]:[font-size:11.5px] [&>p]:text-ink-subtle dark:[&>p]:[color:#79808b] [&>small]:[text-align:right] [&>small]:text-ink-subtle [&>small]:[font:11px_'Geist_Mono'] dark:[&>small]:[color:#79808b] [&>small.over]:text-danger [&>span]:[font-size:11px] [&>span]:[font-weight:600] [&>span]:[letter-spacing:0.04em] [&>span]:[color:#a5b0ad] [&>span]:[text-transform:uppercase] dark:[&>span]:[color:#79808b] [&[data-inline-active=true]_.sc-editor-input]:border-action [&[data-inline-active=true]_.sc-editor-input]:[box-shadow:0_0_0_3px_rgba(118,_63,_186,_0.15)]"
                     data-inline-active={
-                      inlineEditing?.blockId === block.id && inlineEditing.fieldKey === field.key
+                      (inlineEditing?.blockId === block.id &&
+                        inlineEditing.fieldKey === field.key) ||
+                      (selectedField?.blockId === block.id && selectedField.fieldKey === field.key)
                     }
                     key={field.key}
                   >
@@ -162,6 +168,17 @@ export function ContentTab({
                         onChange={(event) => onEditBlock(block.id, field.key, event.target.value)}
                       />
                     )}
+                    {field.key === "imageSrc" ? (
+                      <Button
+                        className="self-start"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => onChooseImage(block.id, field.key, "imageAlt")}
+                      >
+                        <i className="ph ph-image" />
+                        Choose or upload image
+                      </Button>
+                    ) : null}
                     {field.help ? <p>{field.help}</p> : null}
                     {block.type === "image" && field.key === "alt" && !block.data.alt?.trim() && (
                       <em>

@@ -18,6 +18,7 @@ Architecture decision records explain important technical choices and their cons
 - [ADR 0006: Compute delivered page paths at read time](0006-delivered-page-paths.md)
 - [ADR 0007: Delivery responses are private and revalidated](0007-delivery-caching.md)
 - [ADR 0008 (Proposed): Replace the migration chain with a baseline and a seed](0008-migration-baseline.md)
+- [ADR 0009: Render the concept in the website preview and edit text, images, and links in place](0009-visual-editing-in-website-preview.md)
 
 ## Template
 

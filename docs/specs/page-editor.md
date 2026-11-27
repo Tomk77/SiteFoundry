@@ -77,9 +77,14 @@ draft delivery.
 
 When a site has a Preview website URL, the editor now loads that real consuming website instead of the
 generated document. The separately installable preview package synchronizes the in-memory concept over
-an exact-origin browser bridge. The first website-backed vertical slice supports direct Hero headline
-editing; the generated preview remains the fallback and retains all non-image Hero fields while the
-website integration expands. Neither preview mode changes public delivery until Publish.
+an exact-origin browser bridge. The website renders the whole concept with its own components, so
+every sidebar field updates the real page while typing. Editors can type directly into annotated
+text, replace images through an asset picker with upload, and edit link labels and destinations on
+the page (see [live preview](live-preview.md) and [ADR 0009](../decisions/0009-visual-editing-in-website-preview.md)).
+Selecting a field on the page highlights and reveals the matching sidebar field without taking
+keyboard focus. Image path fields in the sidebar offer the same asset picker. The generated preview
+remains the fallback when no preview website is configured. Neither preview mode changes public
+delivery until Publish.
 
 ## Validation
 

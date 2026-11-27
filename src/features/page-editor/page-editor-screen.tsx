@@ -15,9 +15,19 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { EditorPanel } from "./components/editor-panel";
 import { EditorOverlays } from "./components/editor-overlays";
 import { EditorToolbar } from "./components/editor-toolbar";
+import { ImagePickerDialog } from "./components/image-picker-dialog";
 import { PreviewPane } from "./components/preview-pane";
 import { VersionContextBar } from "./components/version-context-bar";
-import { blockDefinitions, defaults, nextBlockId, type Device, type Tab } from "./editor-model";
+import {
+  blockDefinitions,
+  defaults,
+  nextBlockId,
+  websitePreviewLabel,
+  withBlockField,
+  type Device,
+  type Tab,
+} from "./editor-model";
+import { useImagePicker } from "./use-image-picker";
 import { usePageVersions } from "./use-page-versions";
 import { usePreviewBridge } from "./use-preview-bridge";
 
@@ -25,29 +35,6 @@ const editorPageCache = new Map<string, EditablePage>();
 
 interface PageEditorScreenProps {
   pageId?: string;
-}
-
-function withBlockField(page: EditablePage, id: string, key: string, value: string) {
-  return {
-    ...page,
-    blocks: page.blocks.map((block) =>
-      block.id === id ? { ...block, data: { ...block.data, [key]: value } } : block,
-    ),
-  };
-}
-
-function websitePreviewLabel(page: EditablePage | null, path: string) {
-  if (!page) return path;
-  if (!page.previewUrl) return `${page.siteName}${path}`;
-
-  try {
-    return new URL(
-      path,
-      page.previewUrl.endsWith("/") ? page.previewUrl : `${page.previewUrl}/`,
-    ).toString();
-  } catch {
-    return page.previewUrl;
-  }
 }
 
 export function PageEditorScreen({ pageId }: PageEditorScreenProps) {
@@ -109,6 +96,14 @@ export function PageEditorScreen({ pageId }: PageEditorScreenProps) {
     setTab("content");
   };
 
+  const imagePicker = useImagePicker({
+    blocks: page?.blocks ?? [],
+    editable: !viewingPublished,
+    statusLabel: savedLabel,
+    onApply: applyBlockEdit,
+    onRestore: cancelBlockEdit,
+  });
+
   const {
     inlineEditing,
     previewRef,
@@ -117,6 +112,7 @@ export function PageEditorScreen({ pageId }: PageEditorScreenProps) {
     rememberPreviewScroll,
     selectBlock,
     selectField,
+    selectedField,
     srcDoc,
   } = usePreviewBridge({
     blocks: previewBlocks,
@@ -129,6 +125,7 @@ export function PageEditorScreen({ pageId }: PageEditorScreenProps) {
     onBlockSelected: handlePreviewBlockSelected,
     onFieldCancel: cancelBlockEdit,
     onFieldEdit: applyBlockEdit,
+    onImageRequested: imagePicker.open,
   });
 
   useEffect(() => {
@@ -342,9 +339,11 @@ export function PageEditorScreen({ pageId }: PageEditorScreenProps) {
           problems={problems}
           readOnly={viewingPublished}
           selected={selected}
+          selectedField={selectedField}
           tab={tab}
           onAddBlock={addBlock}
           onChange={update}
+          onChooseImage={imagePicker.open}
           onDeleteRequest={() => setDeleteOpen(true)}
           onEditBlock={editBlock}
           onMoveBlock={moveBlock}
@@ -357,6 +356,16 @@ export function PageEditorScreen({ pageId }: PageEditorScreenProps) {
           onToggleExpanded={(id) => setExpanded((value) => ({ ...value, [id]: !value[id] }))}
         />
       </div>
+      {imagePicker.target ? (
+        <ImagePickerDialog
+          alt={imagePicker.alt}
+          source={imagePicker.source}
+          onAltChange={imagePicker.describe}
+          onCancel={imagePicker.cancel}
+          onDone={imagePicker.done}
+          onPick={imagePicker.pick}
+        />
+      ) : null}
       <EditorOverlays
         deleteOpen={deleteOpen}
         saving={saving}

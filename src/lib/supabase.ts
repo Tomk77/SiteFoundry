@@ -19,11 +19,9 @@ export function getSupabaseBrowserClient(): BrowserSupabaseClient | null {
   }
 
   const cookieName = typeof rawCookieName === "string" ? rawCookieName.trim() : "";
-  browserClient ??= createBrowserClient<Database>(
-    url,
-    publishableKey,
-    cookieName ? { cookieOptions: { name: cookieName } } : undefined,
-  );
+  browserClient ??= cookieName
+    ? createBrowserClient<Database>(url, publishableKey, { cookieOptions: { name: cookieName } })
+    : createBrowserClient<Database>(url, publishableKey);
 
   return browserClient;
 }

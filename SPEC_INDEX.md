@@ -76,8 +76,10 @@ references, and user-defined components remain deferred.
 The administration preview includes a generated Hero-only inline-editing proof of concept for all
 non-image Hero fields and an initial consuming-website bridge for the real website's Hero headline.
 The separately installable `@scaffold-cms/preview` package supplies the versioned, exact-origin
-protocol and initial React adapter. Remaining fields, structural updates, standalone confidential
-preview sessions, published-data SDK helpers, and package publication remain deferred.
+protocol and initial React adapter. The Hack Friday Claude candidate (2026-11-27) extends the website
+preview to render the full concept and to edit text, images, and links in place (ADR 0009). Standalone
+confidential preview sessions, published-data SDK helpers, a managed media library, and package
+publication remain deferred.
 The Site Settings row remains a working specification because the formal administration authentication, permission,
 invitation-delivery, DNS-verification, and export-worker contracts are unresolved. Its approved UI and
 synchronous persistence are implemented with Supabase RLS and guarded database functions. Since

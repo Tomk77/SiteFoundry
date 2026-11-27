@@ -1,9 +1,9 @@
 # Live preview
 
-- Status: Working specification (initial website-iframe proof of concept implemented)
+- Status: Working specification (website-iframe visual editing implemented as a Hack Friday experiment)
 - Owner: Unassigned
 - Created: 2026-08-28
-- Last updated: 2026-08-28
+- Last updated: 2026-11-27
 - Related specifications: Page editor, revisions, authentication, permissions, REST API, GraphQL API
 
 ## 1. Summary
@@ -12,9 +12,11 @@ The page editor can render the consuming website inside its preview iframe while
 concept in the administration application. A small website package provides a versioned, secure
 bridge for block selection and inline field editing. Public website requests remain published-only.
 
-The initial vertical slice connects one company's website, renders its real homepage in the editor,
-and supports direct editing of the Hero headline. The existing generated administration preview
-remains a fallback while other fields and block types are migrated.
+The first vertical slice connected one company's website and supported direct editing of the Hero
+headline. The Hack Friday Claude candidate extends it: the website renders the whole concept with its
+own components, and editors change text, images, and links on the page
+([ADR 0009](../decisions/0009-visual-editing-in-website-preview.md)). The generated administration
+preview remains the fallback when no preview website is configured.
 
 ## 2. Goals
 
@@ -28,7 +30,8 @@ remains a fallback while other fields and block types are migrated.
 
 - Reading concepts through REST or GraphQL.
 - Shareable or standalone confidential preview sessions.
-- Inline editing of images or non-Hero blocks in the initial slice.
+- A managed media library. Image fields remain URL strings.
+- Rich text, list items, and token-bearing fields as inline text. They update live from the sidebar.
 - Inferring field identity from arbitrary website markup without website integration.
 - Supporting more than one website for a company in the initial product scope.
 
@@ -78,6 +81,18 @@ REST, GraphQL, Supabase, or administration capability to the consuming website.
 - **REQ-008:** Published-version preview must be read-only.
 - **REQ-009:** The generated preview must remain available when no website preview URL is configured.
 - **REQ-010:** Selecting a block or field in either surface must synchronize the other surface.
+- **REQ-011:** In preview, the website must render the editor's current blocks with its public
+  components, so any sidebar change, including lists and added or reordered blocks, shows at once.
+- **REQ-012:** A click in annotated text must place the caret at the clicked position, on the first
+  click too. Typing, selection replacement, backspace, and plain-text paste must behave as in a text
+  field. Enter commits a single-line field, Escape restores the value from the start of the edit.
+- **REQ-013:** Clicking an image must select its field and offer a way to choose an existing asset or
+  upload one. A choice must update the concept at once. Cancel must restore the previous image and alt
+  text. An unsupported file or failed upload must explain itself and keep the current image.
+- **REQ-014:** The first click on an editable link must select it for editing and must never navigate.
+  The editor must be able to change its label and destination on the page and open the destination in
+  a new tab. Destinations are root-relative paths, anchors, or HTTPS addresses.
+- **REQ-015:** No link in a preview, editable or read-only, may navigate the iframe.
 
 ## 8. States and lifecycle
 
@@ -107,8 +122,12 @@ The initial iframe proof of concept adds no concept REST or GraphQL reads. The p
 remain published-only. A future confidential preview API must use a separate credential type and must
 not weaken publishable-token behavior.
 
-The package protocol is JSON-serializable and framework-neutral. Version 1 supports ready, snapshot,
-selection, inline-edit lifecycle, scroll, and scroll-restoration messages.
+The package protocol is JSON-serializable and framework-neutral. Version 2 supports ready, snapshot,
+selection with a field kind, inline-edit lifecycle, image requests, opening a link destination, scroll,
+and scroll-restoration messages. Both sides ignore messages from another version.
+
+Uploads go from the authenticated editor to a public Supabase Storage bucket under the bucket's own
+policies. The concept stores the public object URL.
 
 ## 12. UI behaviour
 
@@ -130,6 +149,9 @@ than repeated snapshots.
 - Validate `event.source` as well as origin and message identity.
 - Preview URLs may use HTTP only for localhost development; production preview origins require HTTPS.
 - The iframe receives only the page state already visible to the authorized editor.
+- The CMS applies an edit only when the block exists and the field key belongs to that block type.
+- The CMS opens a link destination only when it is HTTPS or on the preview website's own origin.
+- The asset picker and uploads run in the CMS with the editor's session. The website gets URLs only.
 
 ## 15. Local development and production
 

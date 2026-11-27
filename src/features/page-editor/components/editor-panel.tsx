@@ -18,8 +18,10 @@ interface EditorPanelProps {
   problems: string[];
   readOnly: boolean;
   selected: string | null;
+  selectedField: InlineEditingField | null;
   tab: Tab;
   onAddBlock: (type: BlockType) => void;
+  onChooseImage: (id: string, fieldKey: string, altKey: string) => void;
   onChange: (changes: Partial<EditablePage>) => void;
   onDeleteRequest: () => void;
   onEditBlock: (id: string, key: string, value: string) => void;
@@ -44,9 +46,11 @@ export function EditorPanel(props: EditorPanelProps) {
     problems,
     readOnly,
     selected,
+    selectedField,
     tab,
     onAddBlock,
     onChange,
+    onChooseImage,
     onDeleteRequest,
     onEditBlock,
     onMoveBlock,
@@ -97,7 +101,9 @@ export function EditorPanel(props: EditorPanelProps) {
             inlineEditing={inlineEditing}
             page={page}
             selected={selected}
+            selectedField={selectedField}
             onAddBlock={onAddBlock}
+            onChooseImage={onChooseImage}
             onEditBlock={onEditBlock}
             onMoveBlock={onMoveBlock}
             onRemoveBlock={onRemoveBlock}
