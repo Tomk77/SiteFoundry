@@ -26,6 +26,25 @@ The CMS will serve content through REST and GraphQL. Consuming websites remain r
   concurrent saves, keeps the selected published snapshot live until explicit publication, and can
   switch to or restore the read-only live version. Autosave and arbitrary revision-history browsing
   remain deferred.
+- The Page Editor generated preview has a Hero-only inline-editing proof of concept. Editors can type
+  directly into every non-image Hero field while the sidebar mirrors values without taking focus;
+  explicit concept saving is unchanged, published previews remain read-only, and Escape restores the
+  field value and prior save-status label. Image fields and non-Hero blocks still use sidebar editing.
+- The Page Editor can now embed the configured consuming website through the separate
+  `@scaffold-cms/preview` Git package. The first exact-origin website-backed slice renders the real
+  Scaffold marketing homepage and supports direct Hero headline editing while the sidebar mirrors
+  values without taking focus. The editor sends only its ephemeral in-memory concept; normal website
+  requests remain published-only, Save concept persists a draft, and Publish changes public delivery.
+  The generated preview remains the fallback and retains its broader Hero proof of concept.
+- The Hack Friday Claude candidate (2026-11-27, ADR 0009) turns that slice into visual editing. The
+  website renders the editor's whole concept with its real components inside the preview. Editors
+  type into text where they click, replace images through an asset picker that lists and uploads to
+  a public storage bucket, and edit link labels and destinations on the page without navigating.
+  Protocol version 2 adds field kinds, `request-image`, and `open-link`. The media bucket name comes
+  from `VITE_SUPABASE_MEDIA_BUCKET` and defaults to the lab's `hack-friday-media`. Set it to the
+  installation's public image bucket and provision its Storage policies before enabling uploads. The
+  CMS and marketing website install the same packed bridge from `vendor/`. Results and restart steps
+  are in `docs/experiments/hack-friday-claude-report.md`.
 - Page templates are implemented as language-scoped database definitions with production editing, draft/published lifecycle, revision history, validation, fallback selection, usage reporting, and copy-on-create page creation.
 - Site Settings has a Supabase-backed Tailwind implementation covering General, People & access, Languages, Domains & preview, and Advanced. It includes URL-restorable navigation, real accounts and memberships, role presets, scoped access, responsive layouts, persisted invitations, guarded ownership transfer and deletion, domain verification requests, and queued exports. RLS limits settings mutations to owners and administrators and limits other roles to a conservative view of their own access. Invitation delivery/acceptance, DNS verification, export generation, and the final formal permission contract remain unresolved.
 - Administration source is feature-first. Every TanStack route is a thin typed adapter importing a feature through its public `index.ts`; the Page Editor is split into focused coordinator, model, preview, toolbar, panel, tab, and overlay modules, while navigation separates tree operations, cards, and previews. Remaining oversized proof-of-concept coordinators have explicit no-growth baselines.
@@ -172,9 +191,27 @@ with the repository and a dry run confirms that only intended migrations would r
 
 ## Applying the 2026-11-27 migrations to the hosted project
 
+**Completed on 2026-11-27.** SiteFoundry ran PostgreSQL 17.6 and passed the hosted
+preflight. No content-type schemas were waiting to be published. A fresh logical backup of
+the hosted application schemas, Auth data, and migration history was restored into a separate
+local PostgreSQL 17 instance. All twelve migrations and the owner and delivery smoke tests
+passed on that copy.
+
+The twelve migrations were then applied in one Management API transaction with the same
+versions as their repository filenames, from `20261127120000` through `20261127210000`,
+including `20261127155000` and `20261127165000`. The hosted ledger's SQL hashes match
+the repository files. The older ledger differences documented above remain.
+
+In the same window, the local CMS at `http://localhost:4000` switched to the built
+`main` commit `7dee096`. The hosted owner workflow passed inside a rollback transaction.
+Hosted Auth, the live REST and GraphQL routes, both marketing website GraphQL queries,
+and the rendered homepage passed after cutover.
+
+### Rollout checklist
+
 The code review fixes (PRs #1 to #16) added twelve migrations, `20261127120000_access_control.sql`
-to `20261127210000_stop_seeding_demo_people.sql`. They are merged but **not applied**. This is a human
-step. Do not use `supabase db push` (the ledger is out of line, see above).
+to `20261127210000_stop_seeding_demo_people.sql`. Use a targeted rollout while the hosted
+ledger differs from the repository.
 
 1. **Rehearse on a copy first.** Restore a recent backup of the hosted database into a scratch
    Supabase project (or a local stack), apply all twelve in filename order, and run the smoke test
@@ -216,10 +253,8 @@ step. Do not use `supabase db push` (the ledger is out of line, see above).
 
 ## Immediate next step
 
-Apply the 2026-11-27 migrations to the hosted project (steps above). Invitation acceptance is
-on the to-do list (direction in [Permissions](docs/specs/permissions.md)). Then continue with WP2
-from `docs/reviews/2026-11-27-code-review-handover.md`. The hosted development project has the
-concept/published revision model and the CMS-driven marketing homepage migration applied. A normal blanket migration push remains unsafe while older recorded
-versions differ from local filenames. Next, design the separate autosave working-copy store and
+Invitation acceptance is on the to-do list (direction in [Permissions](docs/specs/permissions.md)).
+Review the remaining work in `docs/reviews/2026-11-27-code-review-handover.md`. Keep using
+targeted migrations while older recorded versions differ from local filenames. Design the separate autosave working-copy store and
 confidential preview-token delivery mode before adding draft reads to REST or GraphQL, then add
 arbitrary revision-history browsing and restoration.

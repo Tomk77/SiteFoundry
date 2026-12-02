@@ -1,5 +1,4 @@
 import { LoadingSplash, RouteLoading } from "@/components/loading";
-import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
 import {
   deleteEditablePage,
@@ -12,14 +11,31 @@ import type { PageTemplateDefinition } from "@/lib/page-templates";
 import { loadPageTemplates } from "@/lib/page-templates-data";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { EditorLoadError } from "./components/editor-load-error";
 import { EditorPanel } from "./components/editor-panel";
 import { EditorOverlays } from "./components/editor-overlays";
 import { EditorToolbar } from "./components/editor-toolbar";
+import { ImagePickerDialog } from "./components/image-picker-dialog";
 import { PreviewPane } from "./components/preview-pane";
 import { VersionContextBar } from "./components/version-context-bar";
-import { blockDefinitions, defaults, nextBlockId, type Device, type Tab } from "./editor-model";
-import { previewDocument } from "./preview-document";
+import {
+  blockDefinitions,
+  defaults,
+  nextBlockId,
+  pageProblems,
+  websitePreviewLabel,
+  withBlockField,
+  type Device,
+  type Tab,
+} from "./editor-model";
+import {
+  useChangeHighlight,
+  useEditorCommands,
+  type EditorCommandHandlers,
+} from "./use-editor-commands";
+import { useImagePicker } from "./use-image-picker";
 import { usePageVersions } from "./use-page-versions";
+import { usePreviewBridge } from "./use-preview-bridge";
 
 const editorPageCache = new Map<string, EditablePage>();
 
@@ -49,8 +65,6 @@ export function PageEditorScreen({ pageId }: PageEditorScreenProps) {
   const [availableTemplates, setAvailableTemplates] = useState<PageTemplateDefinition[]>([]);
 
   const toastTimer = useRef<number | undefined>(undefined);
-  const previewRef = useRef<HTMLIFrameElement | null>(null);
-  const pendingPreviewScroll = useRef<number | null>(null);
 
   const saving = savingAction !== null;
   const { changeCount, discardConcept, displayedPage, save, setView, viewingPublished } =
@@ -62,6 +76,80 @@ export function PageEditorScreen({ pageId }: PageEditorScreenProps) {
       setSavingAction,
       showToast,
     });
+
+  const previewBlocks = (displayedPage ?? page)?.blocks ?? [];
+  const path = displayedPage
+    ? `${displayedPage.parentPath}${displayedPage.slug}`.replace(/\/{2,}/g, "/")
+    : "/";
+  const applyBlockEdit = (id: string, key: string, value: string) => {
+    if (viewingPublished) return;
+    setPage((currentPage) =>
+      currentPage ? withBlockField(currentPage, id, key, value) : currentPage,
+    );
+    setSavedLabel("Unsaved changes");
+  };
+
+  const cancelBlockEdit = (id: string, key: string, value: string, statusLabel: string) => {
+    setPage((currentPage) =>
+      currentPage ? withBlockField(currentPage, id, key, value) : currentPage,
+    );
+    setSavedLabel(statusLabel);
+  };
+
+  const handlePreviewBlockSelected = (id: string) => {
+    setSelected(id);
+    setExpanded((value) => ({ ...value, [id]: true }));
+    setTab("content");
+  };
+
+  const commandRef = useRef<EditorCommandHandlers | null>(null);
+  const changes = useChangeHighlight(page, !viewingPublished);
+  const imagePicker = useImagePicker({
+    blocks: page?.blocks ?? [],
+    editable: !viewingPublished,
+    statusLabel: savedLabel,
+    onApply: applyBlockEdit,
+    onRestore: cancelBlockEdit,
+  });
+
+  const {
+    inlineEditing,
+    previewRef,
+    previewStatus,
+    previewUrl,
+    releaseEdit,
+    rememberPreviewScroll,
+    selectBlock,
+    selectField,
+    selectedField,
+    srcDoc,
+  } = usePreviewBridge({
+    blocks: previewBlocks,
+    changed: changes.changed,
+    commandRef,
+    editable: !viewingPublished,
+    path,
+    previewBaseUrl: page?.previewUrl ?? "",
+    selected,
+    siteKey: page?.siteKey ?? "",
+    statusLabel: savedLabel,
+    onBlockSelected: handlePreviewBlockSelected,
+    onFieldCancel: cancelBlockEdit,
+    onFieldEdit: applyBlockEdit,
+    onImageRequested: imagePicker.open,
+  });
+  const commands = useEditorCommands({
+    commandRef,
+    editable: !viewingPublished,
+    page,
+    setPage,
+    setSavedLabel,
+    onApply: applyBlockEdit,
+    onReleasePreviewEdit: releaseEdit,
+    onSave: () => void save(false),
+    onSelectBlock: selectBlock,
+    showToast,
+  });
 
   useEffect(() => {
     if (!authLoading && !user) void navigate({ to: "/auth" });
@@ -101,90 +189,15 @@ export function PageEditorScreen({ pageId }: PageEditorScreenProps) {
       .catch(() => setAvailableTemplates([]));
   }, [page?.siteLanguageId]);
 
-  useEffect(() => {
-    const onMessage = (event: MessageEvent) => {
-      const rawMessage: unknown = event.data;
-      if (!rawMessage || typeof rawMessage !== "object") return;
-      const message = rawMessage as Record<string, unknown>;
-      if (
-        !viewingPublished &&
-        message.source === "sc-preview" &&
-        (message.type === "select" || message.type === "select-field")
-      ) {
-        const id = typeof message.id === "string" ? message.id : "";
-        if (!id) return;
-        setSelected(id);
-        setExpanded((value) => ({ ...value, [id]: true }));
-        setTab("content");
-        if (message.type === "select-field") {
-          const fieldKey = typeof message.fieldKey === "string" ? message.fieldKey : "";
-          window.setTimeout(() => {
-            const field = document.querySelector<HTMLElement>(
-              `[data-editor-block="${CSS.escape(id)}"][data-editor-field="${CSS.escape(fieldKey)}"]`,
-            );
-            field?.scrollIntoView({ behavior: "smooth", block: "center" });
-            field?.focus({ preventScroll: true });
-          }, 80);
-        }
-      }
-
-      if (message.source === "sc-preview" && message.type === "ready" && selected) {
-        previewRef.current?.contentWindow?.postMessage(
-          { source: "sc-editor", type: "select", id: selected, scroll: false },
-          "*",
-        );
-        if (pendingPreviewScroll.current !== null) {
-          previewRef.current?.contentWindow?.postMessage(
-            {
-              source: "sc-editor",
-              type: "restore-scroll",
-              top: pendingPreviewScroll.current,
-            },
-            "*",
-          );
-          pendingPreviewScroll.current = null;
-        }
-      }
-    };
-
-    window.addEventListener("message", onMessage);
-
-    return () => window.removeEventListener("message", onMessage);
-  }, [selected, viewingPublished]);
-
-  const selectBlock = (id: string, scroll = true) => {
-    setSelected(id);
-    const notifyPreview = () =>
-      previewRef.current?.contentWindow?.postMessage(
-        { source: "sc-editor", type: "select", id, scroll },
-        "*",
-      );
-    notifyPreview();
-    window.setTimeout(notifyPreview, 150);
-  };
-
   function showToast(message: string) {
     window.clearTimeout(toastTimer.current);
     setToast(message);
     toastTimer.current = window.setTimeout(() => setToast(""), 2800);
   }
 
-  const problems = useMemo(
-    () =>
-      displayedPage
-        ? [
-            ...(!displayedPage.seoDescription.trim() ? ["Meta description is empty."] : []),
-            ...displayedPage.blocks
-              .filter((block) => block.type === "image" && !block.data.alt?.trim())
-              .map(() => "An image block is missing alt text."),
-          ]
-        : [],
-    [displayedPage],
-  );
+  const problems = useMemo(() => pageProblems(displayedPage), [displayedPage]);
 
-  const path = displayedPage
-    ? `${displayedPage.parentPath}${displayedPage.slug}`.replace(/\/{2,}/g, "/")
-    : "/";
+  const previewLabel = websitePreviewLabel(page, path);
 
   const update = (changes: Partial<EditablePage>) => {
     if (viewingPublished) return;
@@ -192,21 +205,10 @@ export function PageEditorScreen({ pageId }: PageEditorScreenProps) {
     setSavedLabel("Unsaved changes");
   };
 
-  const editBlock = (id: string, key: string, value: string) =>
-    page &&
-    (() => {
-      try {
-        pendingPreviewScroll.current = previewRef.current?.contentWindow?.scrollY ?? null;
-      } catch {
-        pendingPreviewScroll.current = null;
-      }
-
-      update({
-        blocks: page.blocks.map((block) =>
-          block.id === id ? { ...block, data: { ...block.data, [key]: value } } : block,
-        ),
-      });
-    })();
+  const editBlock = (id: string, key: string, value: string) => {
+    rememberPreviewScroll();
+    applyBlockEdit(id, key, value);
+  };
 
   const moveBlock = (id: string, direction: number) => {
     if (!page) return;
@@ -269,25 +271,13 @@ export function PageEditorScreen({ pageId }: PageEditorScreenProps) {
 
   if (loadError || !page)
     return (
-      <div className="sc-loading [display:grid] [height:100vh] [width:100vw] [place-items:center] bg-canvas [font-size:13px] text-ink-muted [transition:background-color_140ms_ease,_color_140ms_ease,_border-color_140ms_ease] motion-reduce:[transition:none] dark:[color:#a7aeb8] dark:[background:#15181c]">
-        <div className="sc-editor-load-error [display:flex] [flex-direction:column] [align-items:center] [gap:8px] [&>i]:[font-size:28px] [&>span]:[margin-bottom:8px]">
-          <i className="ph ph-warning-circle" />
-          <strong>Couldn’t open this page</strong>
-          <span>{loadError || "The page was not found."}</span>
-          <Button
-            unstyled
-            className="sc-action [display:inline-flex] [height:36px] [cursor:pointer] [align-items:center] [gap:7px] [border-radius:8px] bg-surface [padding:0_12px] [font-size:13px] [font-weight:600] [white-space:nowrap] [border:1px_solid_#cfd6d0] [&.danger]:border-danger [&.danger]:[color:#fff] [&.danger]:[background:var(--sc-danger)] [&.danger:hover:not(:disabled)]:bg-danger-soft [&.primary]:border-action [&.primary]:bg-action [&.primary]:[padding:0_14px] [&.primary]:[color:#fff] [&.primary]:[box-shadow:0_1px_2px_rgba(23,_35,_38,_0.1)] [&:disabled]:[cursor:not-allowed] [&:disabled]:[opacity:0.48] dark:[&:not(.primary)]:[border-color:#3d444e] dark:[&:not(.primary)]:[color:#e9ecf1] dark:[&:not(.primary)]:[background:#1d2126]"
-            onClick={() => void navigate({ to: "/" })}
-          >
-            Back to pages
-          </Button>
-        </div>
-      </div>
+      <EditorLoadError
+        message={loadError || "The page was not found."}
+        onBack={() => void navigate({ to: "/" })}
+      />
     );
 
   const activePage = displayedPage ?? page;
-  const srcDoc = previewDocument(activePage.blocks);
-  const deviceWidth = { desktop: "100%", tablet: "820px", mobile: "390px" }[device];
 
   return (
     <main className="sc-editor [display:flex] [height:100vh] [width:100vw] [animation:sc-route-enter_140ms_ease-out] [flex-direction:column] [overflow:hidden] bg-canvas text-ink motion-reduce:[animation:none] dark:[color:#e9ecf1] dark:[background:#15181c] [&_button]:[font-family:inherit]">
@@ -314,15 +304,28 @@ export function PageEditorScreen({ pageId }: PageEditorScreenProps) {
       />
       <div className="sc-editor-workspace [display:flex] [min-height:0] [flex:1] max-[760px]:[position:relative]">
         <PreviewPane
+          changes={changes}
+          commands={commands}
           device={device}
-          deviceWidth={deviceWidth}
           path={path}
           previewKey={previewKey}
+          previewLabel={previewLabel}
           previewRef={previewRef}
+          previewStatus={previewStatus}
+          previewUrl={previewUrl}
           refreshing={refreshing}
           srcDoc={srcDoc}
           onDeviceChange={setDevice}
-          onOpenPreview={() => showToast("Public preview will open when the frontend is connected")}
+          onSelectChange={selectField}
+          onOpenPreview={() => {
+            if (!page.previewUrl) {
+              showToast("Configure a preview website in Site Settings first");
+
+              return;
+            }
+
+            window.open(previewLabel, "_blank", "noopener,noreferrer");
+          }}
           onRefresh={() => {
             setRefreshing(true);
             setPreviewKey((value) => value + 1);
@@ -333,25 +336,39 @@ export function PageEditorScreen({ pageId }: PageEditorScreenProps) {
           addMenu={addMenu}
           availableTemplates={availableTemplates}
           expanded={expanded}
+          inlineEditing={inlineEditing}
           page={activePage}
           path={path}
           problems={problems}
           readOnly={viewingPublished}
           selected={selected}
+          selectedField={selectedField}
           tab={tab}
           onAddBlock={addBlock}
           onChange={update}
+          onChooseImage={imagePicker.open}
           onDeleteRequest={() => setDeleteOpen(true)}
           onEditBlock={editBlock}
           onMoveBlock={moveBlock}
           onRemoveBlock={removeBlock}
           onSelectBlock={selectBlock}
+          onSelectField={selectField}
           onSelectTab={setTab}
           onShowToast={showToast}
           onToggleAddMenu={() => setAddMenu((value) => !value)}
           onToggleExpanded={(id) => setExpanded((value) => ({ ...value, [id]: !value[id] }))}
         />
       </div>
+      {imagePicker.target ? (
+        <ImagePickerDialog
+          alt={imagePicker.alt}
+          source={imagePicker.source}
+          onAltChange={imagePicker.describe}
+          onCancel={imagePicker.cancel}
+          onDone={imagePicker.done}
+          onPick={imagePicker.pick}
+        />
+      ) : null}
       <EditorOverlays
         deleteOpen={deleteOpen}
         saving={saving}

@@ -3,6 +3,7 @@ import type { BlockType, EditablePage } from "@/lib/page-editor";
 import type { PageTemplateDefinition } from "@/lib/page-templates";
 
 import type { Tab } from "../editor-model";
+import type { InlineEditingField } from "../use-preview-bridge";
 import { ContentTab } from "./content-tab";
 import { SeoTab } from "./seo-tab";
 import { SettingsTab } from "./settings-tab";
@@ -11,19 +12,23 @@ interface EditorPanelProps {
   addMenu: boolean;
   availableTemplates: PageTemplateDefinition[];
   expanded: Record<string, boolean>;
+  inlineEditing: InlineEditingField | null;
   page: EditablePage;
   path: string;
   problems: string[];
   readOnly: boolean;
   selected: string | null;
+  selectedField: InlineEditingField | null;
   tab: Tab;
   onAddBlock: (type: BlockType) => void;
+  onChooseImage: (id: string, fieldKey: string, altKey: string) => void;
   onChange: (changes: Partial<EditablePage>) => void;
   onDeleteRequest: () => void;
   onEditBlock: (id: string, key: string, value: string) => void;
   onMoveBlock: (id: string, direction: number) => void;
   onRemoveBlock: (id: string) => void;
   onSelectBlock: (id: string) => void;
+  onSelectField: (id: string, fieldKey: string) => void;
   onSelectTab: (tab: Tab) => void;
   onShowToast: (message: string) => void;
   onToggleAddMenu: () => void;
@@ -35,19 +40,23 @@ export function EditorPanel(props: EditorPanelProps) {
     addMenu,
     availableTemplates,
     expanded,
+    inlineEditing,
     page,
     path,
     problems,
     readOnly,
     selected,
+    selectedField,
     tab,
     onAddBlock,
     onChange,
+    onChooseImage,
     onDeleteRequest,
     onEditBlock,
     onMoveBlock,
     onRemoveBlock,
     onSelectBlock,
+    onSelectField,
     onSelectTab,
     onShowToast,
     onToggleAddMenu,
@@ -89,13 +98,17 @@ export function EditorPanel(props: EditorPanelProps) {
           <ContentTab
             addMenu={addMenu}
             expanded={expanded}
+            inlineEditing={inlineEditing}
             page={page}
             selected={selected}
+            selectedField={selectedField}
             onAddBlock={onAddBlock}
+            onChooseImage={onChooseImage}
             onEditBlock={onEditBlock}
             onMoveBlock={onMoveBlock}
             onRemoveBlock={onRemoveBlock}
             onSelectBlock={onSelectBlock}
+            onSelectField={onSelectField}
             onToggleAddMenu={onToggleAddMenu}
             onToggleExpanded={onToggleExpanded}
           />

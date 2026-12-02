@@ -59,6 +59,8 @@ const editablePage: EditablePage = {
   preferredChildTemplate: null,
   siteLanguageId: "language-1",
   language: { code: "en", name: "English" },
+  previewUrl: "https://preview.example.com",
+  siteKey: "site-one",
   siteName: "Site one",
   createdAt: "2026-07-01T00:00:00Z",
   updatedAt: "2026-07-02T00:00:00Z",
@@ -83,7 +85,13 @@ describe("loadEditablePage", () => {
           ]),
         ],
         site_languages: [mockResult({ code: "en", name: "English", site_id: "site-1" })],
-        sites: [mockResult({ name: "Site one" })],
+        sites: [
+          mockResult({
+            name: "Site one",
+            slug: "site-one",
+            preview_url: "https://preview.example.com",
+          }),
+        ],
       },
     });
     vi.mocked(getSupabaseBrowserClient).mockReturnValue(client as never);
@@ -95,6 +103,8 @@ describe("loadEditablePage", () => {
       breadcrumbs: ["Home", "News", "Product launch"],
       blocks: [{ id: "hero-1", type: "hero", data: { heading: "Launch" } }],
       language: { code: "en", name: "English" },
+      previewUrl: "https://preview.example.com",
+      siteKey: "site-one",
       siteName: "Site one",
     });
     expect(calls).toContainEqual({ method: "eq", args: ["id", "page-1"] });
@@ -117,7 +127,7 @@ describe("loadEditablePage", () => {
       tables: {
         pages: [mockResult({ ...pageRow, parent_id: null, slug: "", content_blocks: {} })],
         site_languages: [mockResult({ code: "en", name: "English", site_id: "site-1" })],
-        sites: [mockResult({ name: "Site one" })],
+        sites: [mockResult({ name: "Site one", slug: "site-one", preview_url: "" })],
       },
     });
     vi.mocked(getSupabaseBrowserClient).mockReturnValue(client as never);
@@ -165,7 +175,7 @@ describe("loadEditablePage", () => {
           }),
         ],
         site_languages: [mockResult({ code: "en", name: "English", site_id: "site-1" })],
-        sites: [mockResult({ name: "Site one" })],
+        sites: [mockResult({ name: "Site one", slug: "site-one", preview_url: "" })],
       },
     });
     vi.mocked(getSupabaseBrowserClient).mockReturnValue(client as never);
@@ -200,7 +210,7 @@ describe("loadEditablePage", () => {
       {
         pages: [mockResult(pageRow), mockResult(null, new Error("parent failed"))],
         site_languages: [mockResult({ code: "en", name: "English", site_id: "site-1" })],
-        sites: [mockResult({ name: "Site one" })],
+        sites: [mockResult({ name: "Site one", slug: "site-one", preview_url: "" })],
       },
     ]) {
       const { client } = createSupabaseMock({ tables });

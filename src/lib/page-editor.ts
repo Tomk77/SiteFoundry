@@ -66,6 +66,8 @@ export interface EditablePage {
   preferredChildTemplate: string | null;
   siteLanguageId: string;
   language: { code: string; name: string };
+  previewUrl: string;
+  siteKey: string;
   siteName: string;
   createdAt: string;
   updatedAt: string;
@@ -142,7 +144,7 @@ export async function loadEditablePage(pageId?: string): Promise<EditablePage | 
   if (languageError) throw languageError;
   const { data: site, error: siteError } = await client
     .from("sites")
-    .select("name")
+    .select("name, slug, preview_url")
     .eq("id", language.site_id)
     .single();
   if (siteError) throw siteError;
@@ -225,6 +227,8 @@ export async function loadEditablePage(pageId?: string): Promise<EditablePage | 
     preferredChildTemplate: page.preferred_child_template,
     siteLanguageId: page.site_language_id,
     language,
+    previewUrl: site.preview_url,
+    siteKey: site.slug,
     siteName: site.name,
     createdAt: page.created_at,
     updatedAt: page.updated_at,

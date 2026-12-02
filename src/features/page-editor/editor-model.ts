@@ -392,3 +392,38 @@ export function countPageChanges(page: EditablePage, published: PageRevisionSnap
 
   return scalarChanges + blockChanges;
 }
+
+export function withBlockField(page: EditablePage, id: string, key: string, value: string) {
+  return {
+    ...page,
+    blocks: page.blocks.map((block) =>
+      block.id === id ? { ...block, data: { ...block.data, [key]: value } } : block,
+    ),
+  };
+}
+
+export function websitePreviewLabel(page: EditablePage | null, path: string) {
+  if (!page) return path;
+  if (!page.previewUrl) return `${page.siteName}${path}`;
+
+  try {
+    return new URL(
+      path,
+      page.previewUrl.endsWith("/") ? page.previewUrl : `${page.previewUrl}/`,
+    ).toString();
+  } catch {
+    return page.previewUrl;
+  }
+}
+
+/** Problems an editor should fix before publishing. */
+export function pageProblems(page: EditablePage | null) {
+  if (!page) return [];
+
+  return [
+    ...(!page.seoDescription.trim() ? ["Meta description is empty."] : []),
+    ...page.blocks
+      .filter((block) => block.type === "image" && !block.data.alt?.trim())
+      .map(() => "An image block is missing alt text."),
+  ];
+}
